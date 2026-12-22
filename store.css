@@ -1,0 +1,18 @@
+
+
+/* La ventana de la tienda es más angosta que la pantalla: a los costados se ve el fondo de la 360. Adentro va el azul
+   oscuro de Steam (con la página transparente, el texto celeste de Steam quedaba sobre el fondo rosado y no se leía) */
+html, body, body.v6, body.v7 { background-color: #1b2838 !important; }
+
+/* la cabecera web y el pie de la tienda no van: arriba está la barra de la 360 */
+#global_header, #footer, #footer_spacer, .responsive_header, .responsive_page_content_overlay { display: none !important; }
+
+/* el botón redondo con la flecha para volver arriba que aparece al bajar mucho (tapaba lo de abajo a la derecha) */
+:is([class*="ScrollToTop" i], [class*="scroll_to_top" i], [class*="BackToTop" i], [class*="back_to_top" i], [class*="totop" i]),
+:is(button, a, div)[aria-label*="to top" i], :is(button, a, div)[title*="to top" i],
+[data-x360-totop] { display: none !important; }
+
+/* Menú F1/botón Xbox o Friends abiertos encima del Marketplace: blades.js le saca a la tienda el "glass" de Steam
+   (oscurecido + desenfoque nativo) y avisa con html[data-x360-dim]. La tienda oscurece su contenido al 40%, igual
+   que la capa negra del resto; el fondo transparente deja ver lo de atrás, que ya está oscurecido por la capa */
+html[data-x360-dim] body { filter: brightness(.4) !important; }

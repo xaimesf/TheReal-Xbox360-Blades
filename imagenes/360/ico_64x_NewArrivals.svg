@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- "New Arrivals" del Marketplace de la 360 (2007). Este ícono venía de Xbox LIVE y no está en ningún archivo del dash:
+       dibujado a mano imitando la foto (rayitas alrededor de un centro vacío) con los colores de los íconos ico_64x_*. -->
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf0ec"/>
+      <stop offset="1" stop-color="#e4bcae"/>
+    </linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="1" dy="1.5" stdDeviation="1" flood-color="#5a2a1a" flood-opacity=".45"/>
+    </filter>
+  </defs>
+  <g fill="url(#f)" stroke="#a8786a" stroke-width=".7" stroke-linejoin="round" filter="url(#s)" transform="translate(30 33)">
+    <path d="M-1.6 -10 L0 -27 L1.6 -10 Z"/>
+    <path d="M-1.5 -10 L0 -22 L1.5 -10 Z" transform="rotate(38)"/>
+    <path d="M-1.7 -10 L0 -28 L1.7 -10 Z" transform="rotate(78)"/>
+    <path d="M-1.4 -10 L0 -20 L1.4 -10 Z" transform="rotate(115)"/>
+    <path d="M-1.6 -10 L0 -25 L1.6 -10 Z" transform="rotate(152)"/>
+    <path d="M-1.4 -10 L0 -19 L1.4 -10 Z" transform="rotate(192)"/>
+    <path d="M-1.7 -10 L0 -27 L1.7 -10 Z" transform="rotate(230)"/>
+    <path d="M-1.4 -10 L0 -21 L1.4 -10 Z" transform="rotate(268)"/>
+    <path d="M-1.6 -10 L0 -24 L1.6 -10 Z" transform="rotate(310)"/>
+  </g>
+</svg>

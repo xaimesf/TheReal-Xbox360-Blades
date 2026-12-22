@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- candado al estilo del de ico_32x_parentalControl de la 360 (cuerpo blanco que baja a gris, filo oscuro, arco
+       plateado), dibujado en vector para que no se pixele (el recorte de 10x12 de la 360 se veía pixelado) -->
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ececf0"/><stop offset="1" stop-color="#c4c4cc"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9c9d1"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#9d9da8"/></linearGradient>
+  </defs>
+  <path d="M10.5 15V11a5.5 5.5 0 0 1 11 0v4" fill="none" stroke="#34343d" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M10.5 15V11a5.5 5.5 0 0 1 11 0v4" fill="none" stroke="url(#s)" stroke-width="2.8" stroke-linecap="round"/>
+  <rect x="6.6" y="14.2" width="18.8" height="14.6" rx="3" fill="url(#b)" stroke="#34343d" stroke-width="1.4"/>
+  <path d="M16 18.2a2.1 2.1 0 0 1 1.05 3.92V25h-2.1v-2.88A2.1 2.1 0 0 1 16 18.2z" fill="#5b5b66"/>
+</svg>

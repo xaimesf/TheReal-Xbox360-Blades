@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- reloj al estilo de los íconos de 32 de la 360 (como sys-lock.svg: cuerpo blanco que baja a gris, filo oscuro, aro
+       plateado). En los archivos de la 360 no hay reloj: dibujado siguiendo ico_32x_parentalControl / ico_32x_info_black -->
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ececf0"/><stop offset="1" stop-color="#c4c4cc"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c9c9d1"/><stop offset="1" stop-color="#8d8d98"/></linearGradient>
+  </defs>
+  <circle cx="16" cy="16" r="13.3" fill="#34343d"/>
+  <circle cx="16" cy="16" r="12.2" fill="url(#s)"/>
+  <circle cx="16" cy="16" r="9.6" fill="url(#b)" stroke="#34343d" stroke-width=".9"/>
+  <g fill="#5b5b66"><circle cx="16" cy="8.4" r=".9"/><circle cx="23.6" cy="16" r=".9"/><circle cx="16" cy="23.6" r=".9"/><circle cx="8.4" cy="16" r=".9"/></g>
+  <path d="M16 10.4V16l4.2 2.6" fill="none" stroke="#34343d" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="16" cy="16" r="1.4" fill="#34343d"/>
+</svg>

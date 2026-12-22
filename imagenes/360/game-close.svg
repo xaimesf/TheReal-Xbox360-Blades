@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Dos tonos del glifo de reproducción de los blades. -->
+  <linearGradient id="edge" x2="0" y2="1">
+    <stop offset="0" stop-color="#484848" stop-opacity=".52"/>
+    <stop offset=".49" stop-color="#484848" stop-opacity=".74"/>
+    <stop offset=".51" stop-color="#090909" stop-opacity=".68"/>
+    <stop offset="1" stop-opacity=".72"/>
+  </linearGradient>
+  <path fill="url(#edge)" d="M5 8.5 8.5 5 16 12.5 23.5 5 27 8.5 19.5 16 27 23.5 23.5 27 16 19.5 8.5 27 5 23.5 12.5 16Z"/>
+</svg>

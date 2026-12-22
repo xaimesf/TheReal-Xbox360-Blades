@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 117.023 770" preserveAspectRatio="none">
+  <defs>
+    <path id="rim" d="M84.8438 770C105.488 654.683 117.023 526.102 117.023 390.501S104.736 118.119 82.8359 0" />
+  </defs>
+  <g fill="none" stroke-linecap="square">
+    <use href="#rim" stroke="#cfcfd1" stroke-width="22" />
+    <use href="#rim" stroke="#a6a6a8" stroke-width="17" />
+    <use href="#rim" stroke="#3a3a3c" stroke-width="3.6" />
+  </g>
+</svg>

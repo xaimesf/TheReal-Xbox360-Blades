@@ -1,0 +1,8 @@
+/* Comunidad de Steam (perfiles y demás páginas que se abren desde el Marketplace) — "Steam con marco 360" (2026-12-06).
+   Igual que store.css: aspecto propio de Steam, con su azul oscuro adentro de la ventana y el fondo de la 360 a los costados. */
+html, body, body.flat_page, body.profile_page { background-color: #1b2838 !important; }
+#global_header, #footer, #footer_spacer, .responsive_header, .responsive_page_content_overlay { display: none !important; }
+:is([class*="ScrollToTop" i], [class*="scroll_to_top" i], [class*="BackToTop" i], [class*="back_to_top" i], [class*="totop" i]),
+:is(button, a, div)[aria-label*="to top" i], :is(button, a, div)[title*="to top" i],
+[data-x360-totop] { display: none !important; }
+html[data-x360-dim] body { filter: brightness(.4) !important; }

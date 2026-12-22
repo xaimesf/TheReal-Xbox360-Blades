@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="none">
+  <!-- Marketplace. Proporciones del fondo 4:3 y emblema de ico_32x_marketplace. -->
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#a5440d"/>
+      <stop offset=".18" stop-color="#b27f65"/>
+      <stop offset=".42" stop-color="#bd9064"/>
+      <stop offset=".67" stop-color="#bd9167"/>
+      <stop offset=".83" stop-color="#b57e55"/>
+      <stop offset="1" stop-color="#a84a21"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffe091" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ffd18b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="disc" x2=".3" y2="1">
+      <stop stop-color="#7c4b34" stop-opacity=".19"/>
+      <stop offset=".5" stop-color="#985b34" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#763b20" stop-opacity=".28"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+  </defs>
+  <path fill="url(#paper)" d="M0 0H640V480H0Z"/>
+  <ellipse cx="64" cy="236" rx="330" ry="212" fill="url(#light)"/>
+  <g filter="url(#soft)">
+    <path d="M38 -8 Q135 102 170 281 L99 300 Q129 95 38 -8" fill="#ffe6a4" opacity=".055"/>
+    <path d="M13 19 Q162 30 228 155 M39 16 Q160 23 207 116" fill="none" stroke="#ffedbb" stroke-width="2" opacity=".14"/>
+    <g transform="translate(174 296) rotate(-17)">
+      <ellipse rx="70" ry="110" fill="url(#disc)"/>
+      <ellipse rx="76" ry="119" fill="none" stroke="#ffe6b8" stroke-width="16" opacity=".16"/>
+      <path d="M-35 -129 C-142 -94 -111 119 -29 135" fill="none" stroke="#ffeebc" stroke-width="7" opacity=".09"/>
+      <path d="M-44 47V-39H-29V-29Q-24 -43 -12 -43Q0 -43 5 -28Q11 -43 24 -43Q45 -43 45 -10V47H29V-7Q29 -24 20 -24Q9 -24 9 -4V47H-7V-7Q-7 -24 -16 -24Q-28 -24 -28 -4V47Z" fill="#ffedbe" opacity=".19"/>
+    </g>
+    <g fill="#ffbf68" opacity=".15">
+      <circle cx="181" cy="424" r="48"/>
+      <circle cx="301" cy="460" r="65"/>
+      <circle cx="403" cy="430" r="44"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,44 @@
+{
+  "name": "The Real Xbox 360 Blades",
+  "author": "Xaime",
+  "description": "Turns Steam Big Picture into the Xbox 360 Blades dashboard: swipeable Marketplace, Home, Games, Media and System blades with their animations, sounds, Guide menu and message boxes.",
+  "version": "1.0.0",
+  "header_image": "https://raw.githubusercontent.com/xaimesf/TheReal-Xbox360-Blades/main/preview/header.jpg",
+  "splash_image": "https://raw.githubusercontent.com/xaimesf/TheReal-Xbox360-Blades/main/preview/splash.jpg",
+  "github": { "owner": "xaimesf", "repo_name": "TheReal-Xbox360-Blades" },
+  "tags": ["Big Picture", "Xbox 360", "Blades", "Retro"],
+  "Patches": [
+    {
+      "MatchRegexString": "https://(store\\.steampowered|steamcommunity)\\.com.*",
+      "TargetJs": "store.js"
+    },
+    {
+      "MatchRegexString": "https://steamcommunity\\.com.*",
+      "TargetCss": "community.css"
+    },
+    {
+      "MatchRegexString": "https://store\\.steampowered\\.com.*",
+      "TargetCss": "store.css"
+    },
+    {
+      "MatchRegexString": ".*",
+      "TargetCss": "achievements.css"
+    },
+    {
+      "MatchRegexString": "^Steam Big Picture Mode$",
+      "TargetCss": "font.css"
+    },
+    {
+      "MatchRegexString": "^Steam Big Picture Mode$",
+      "TargetJs": "audio.js"
+    },
+    {
+      "MatchRegexString": "Steam Big Picture Mode|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
+      "TargetJs": "position.js"
+    },
+    {
+      "MatchRegexString": "Steam Big Picture Mode|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
+      "TargetJs": "cargador.js"
+    }
+  ]
+}

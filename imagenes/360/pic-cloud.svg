@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="silver" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".45" stop-color="#f7f8fa"/><stop offset=".84" stop-color="#d9dce3"/><stop offset="1" stop-color="#b6bac2"/>
+    </linearGradient>
+    <path id="cloud" d="M8 24.5a6.3 6.3 0 0 1-.6-12.57A8.5 8.5 0 0 1 24 13.35a5.6 5.6 0 0 1 .2 11.15Z"/>
+  </defs>
+  <use href="#cloud" y="1.4" fill="#424956" stroke="#424956" stroke-width=".85"/>
+  <use href="#cloud" fill="url(#silver)" stroke="#9097a4" stroke-width=".65"/>
+  <path fill="none" stroke="white" stroke-width="1.1" stroke-linecap="round" d="M3.6 18.5A4.9 4.9 0 0 1 8.4 13.4 7.3 7.3 0 0 1 21 10.6"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".68" d="M7.6 23h16.7"/>
+</svg>

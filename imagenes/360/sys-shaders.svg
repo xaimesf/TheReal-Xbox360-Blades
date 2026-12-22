@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- El mismo metal y filo del reloj de Storage. -->
+  <defs>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#ececf0"/><stop offset="1" stop-color="#bdbdc8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="16" cy="16" r="13.6" fill="#404049"/>
+  <circle cx="16" cy="16" r="12.3" fill="url(#metal)"/>
+  <path d="M7.8 23.5C15 26.6 26.8 16.5 24 8.5A11.1 11.1 0 0 1 7.8 23.5Z" fill="#777784"/>
+  <ellipse cx="12.6" cy="10.6" rx="6.2" ry="2.9" transform="rotate(-34 12.6 10.6)" fill="#fff"/>
+</svg>

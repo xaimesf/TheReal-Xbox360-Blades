@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1922 180" preserveAspectRatio="none">
+  <!-- Burbujas de la barra de abajo del Marketplace (dibujadas a mano, 2026-12-06): mismas posiciones y tamaños que en la
+       foto de la 360, sobre la pantalla de 1922 px (la barra empieza en y=901 de 1081). Discos amarillo-naranja un poco más claros que la
+       barra, con el borde de arriba apenas más marcado, como vidrio. -->
+  <defs>
+    <radialGradient id="b" cx="50%" cy="50%" r="50%" fx="38%" fy="30%">
+      <stop offset="0" stop-color="#ffc25a" stop-opacity=".06"/>
+      <stop offset=".72" stop-color="#ffb347" stop-opacity=".11"/>
+      <stop offset=".93" stop-color="#ffc864" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#ffcc70" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arc" x1="232" y1="0" x2="660" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd48a" stop-opacity=".24"/>
+      <stop offset=".6" stop-color="#ffd48a" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#ffd48a" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <circle cx="420" cy="-40" r="250" fill="url(#b)"/>
+  <circle cx="725" cy="70" r="95" fill="url(#b)"/>
+  <circle cx="930" cy="215" r="185" fill="url(#b)"/>
+  <circle cx="1228" cy="150" r="112" fill="url(#b)"/>
+  <path d="M232 0 C 290 70 390 112 520 112 C 580 112 625 98 655 78" fill="none" stroke="url(#arc)" stroke-width="26" filter="url(#soft)"/>
+</svg>

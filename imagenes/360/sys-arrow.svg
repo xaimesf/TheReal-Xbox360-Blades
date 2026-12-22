@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- flecha de las listas de la 360 (Arrow_Down de dashcomm, 8x8: triángulo negro con el borde suavizado en gris oscuro),
+       redibujada en vector para que no se pixele al agrandarla -->
+  <path d="M5 9.5h22L16 24.5z" fill="#0f0f0f" fill-opacity=".45" stroke="#0f0f0f" stroke-opacity=".45" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M7.6 11h16.8L16 22.4z" fill="#0f0f0f"/>
+</svg>

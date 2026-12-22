@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 161 853" preserveAspectRatio="none">
+  <!-- dashuisk_skin 6717 / blade_grey_rt / back1. Prolongar la cara trasera
+       debajo de la pestaña siguiente para que no asome el fondo animado. -->
+  <defs>
+    <linearGradient id="back" x2="0" y2="1">
+      <stop offset=".13" stop-color="#c8cacc"/>
+      <stop offset=".34" stop-color="#dfdfdf"/>
+      <stop offset=".70" stop-color="#c3c5c7"/>
+      <stop offset=".93" stop-color="#c8cacc"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" transform="translate(155.941 -41.066) scale(-.9 .9)"
+        d="M73 460C73 628.08 55.29 785.39 24.46 920H-22C8.83 785.39 26.54 628.08 26.54 460S8.83 134.61 -22 0H24.46C55.29 134.61 73 291.92 73 460Z"/>
+</svg>

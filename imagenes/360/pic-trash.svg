@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Two-tone silhouette like dashcomm's 32px transport icons. -->
+  <linearGradient id="metal" x2="0" y2="1">
+    <stop stop-color="#484848"/><stop offset=".48" stop-color="#484848"/>
+    <stop offset=".5" stop-color="#080808"/><stop offset="1"/>
+  </linearGradient>
+  <path fill="url(#metal)" fill-rule="evenodd" d="M11 6V4q0-2 2-2h6q2 0 2 2v2h5q2 0 2 2v2H4V8q0-2 2-2zM14 6h4V5h-4zM6 12h20l-1.7 15.2Q24 30 21.5 30h-11Q8 30 7.7 27.2zM10.5 15l1 11h2l-.6-11zM15 15v11h2V15zM19.1 15l-.6 11h2l1-11z"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 0 177.023 770" preserveAspectRatio="none">
+  <defs><filter id="b" x="-1" y="-0.2" width="3" height="1.4"><feGaussianBlur stdDeviation="7 2" /></filter></defs>
+  <path filter="url(#b)" fill="#120620" fill-opacity="0.9"
+    d="M32.179 790C11.535 654.683 0 526.102 0 390.501S12.287 118.119 34.187 -20H160V790Z" />
+</svg>

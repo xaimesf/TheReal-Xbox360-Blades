@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 625.4922 770" preserveAspectRatio="none">
+  <!-- dashmain_dashmain 6717 / white_shine_panel. Contornos de glass_top y
+       glass_bottom, con 10 unidades de margen y el brillo restante después
+       de las bandas del tema. La zona central es transparente. -->
+  <defs>
+    <linearGradient id="top" x2="0" y2="1">
+      <stop stop-color="#ebebeb" stop-opacity=".205"/>
+      <stop offset=".8118" stop-color="#ebebeb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bottom" x2="0" y2="1">
+      <stop stop-color="#ebebeb" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ebebeb" stop-opacity=".11"/>
+    </linearGradient>
+  </defs>
+  <path transform="translate(10 -41)" fill="url(#top)"
+        d="M590 133L605.4922 10C605.4922 4.5 600.9922 0 595.4922 0H10C4.5 0 0 4.5 0 10L15.4922 133Z"/>
+  <path transform="translate(10 635)" fill="url(#bottom)"
+        d="M15.4922 0L0 123C0 128.5 4.5 133 10 133H595.4922C600.9922 133 605.4922 128.5 605.4922 123L590 0Z"/>
+  <!-- La sombra ocupa sólo el margen exterior del cristal y se disuelve
+       en las esquinas de las barras. -->
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#0f0f0f" stop-opacity=".24"/>
+      <stop offset=".12" stop-color="#0f0f0f" stop-opacity="0"/>
+      <stop offset=".835" stop-color="#0f0f0f" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0f0f0f" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#rim)" d="M0 0H14L25.4922 92H0ZM0 635H25.4922L10 758Q10 768 20 768V770H0Z
+    M625.4922 0H611.4922L600 92H625.4922ZM625.4922 635H600L615.4922 758Q615.4922 768 605.4922 768V770H625.4922Z"/>
+</svg>

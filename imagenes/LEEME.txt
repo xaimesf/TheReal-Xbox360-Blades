@@ -1,0 +1,12 @@
+IMAGENES PROPIAS DEL TEMA X360-BLADES
+=====================================
+
+Pone aca tus imagenes con estos nombres exactos (en PNG). Si un archivo no esta, el tema usa el dibujo por defecto
+de la 360. Despues de agregar o cambiar una imagen, reinicia Steam (icono de Steam al lado del reloj -> Exit, y abrirlo).
+
+  home-banner.png           Cartel de abajo en Home (donde dice XBOX LIVE).            Tamano ideal: 1160 x 300
+  marketplace-banner.png    Cartel grande de la derecha en Marketplace.                Tamano ideal: 1340 x 1150
+  marketplace-banner-2.png  Cartel chico de abajo a la derecha en Marketplace.         Tamano ideal: 1340 x 340
+
+Los carteles del Marketplace se ven con las puntas redondeadas y un borde fino; si la imagen tiene otra proporcion,
+se recorta para llenar el lugar.
