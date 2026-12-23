@@ -25,19 +25,19 @@
       "TargetCss": "achievements.css"
     },
     {
-      "MatchRegexString": "^Steam Big Picture Mode$",
+      "MatchRegexString": "^(Big-Picture-Modus|Chế độ Big Picture trên Steam|Mod Gambar Besar Steam|Modalità Big Picture di Steam|Mode Big Picture Steam|Modo Big Picture de Steam|Modo Big.{1,2}Picture de Steam|Steam .{1,3} Big Picture-modus|Steam .{1,3} Modo Big Picture|Steam .{1,3} modul Big Picture|Steam .{1,3} režim Big Picture|Steam .{1,3} Λειτουργία Big Picture|Steam Big Picture Mode|Steam Big Picture 모드|Steam Big Picture 模式|Steam Big Picture-tilstand|Steam Big Pictureモード|Steam Geniş Ekran Modu|Steam Nagy Kép mód|Steam режим .{1,3}Голям екран.{1,3}|Steam у режимі Big Picture|Steam 大屏幕模式|Steam.{1,2}: mode Big.{1,2}Picture|Steam: Big Picture|Steam: Big Picture-modus|Steamin televisiotila|Steams Big Picture-läge|Tryb Big Picture Steam|Режим Big Picture|وضع الصورة الكبيرة لـSteam|โหมด Steam Big Picture|蒸汽平台大屏幕模式)\\s*$",
       "TargetCss": "font.css"
     },
     {
-      "MatchRegexString": "^Steam Big Picture Mode$",
+      "MatchRegexString": "^(Big-Picture-Modus|Chế độ Big Picture trên Steam|Mod Gambar Besar Steam|Modalità Big Picture di Steam|Mode Big Picture Steam|Modo Big Picture de Steam|Modo Big.{1,2}Picture de Steam|Steam .{1,3} Big Picture-modus|Steam .{1,3} Modo Big Picture|Steam .{1,3} modul Big Picture|Steam .{1,3} režim Big Picture|Steam .{1,3} Λειτουργία Big Picture|Steam Big Picture Mode|Steam Big Picture 모드|Steam Big Picture 模式|Steam Big Picture-tilstand|Steam Big Pictureモード|Steam Geniş Ekran Modu|Steam Nagy Kép mód|Steam режим .{1,3}Голям екран.{1,3}|Steam у режимі Big Picture|Steam 大屏幕模式|Steam.{1,2}: mode Big.{1,2}Picture|Steam: Big Picture|Steam: Big Picture-modus|Steamin televisiotila|Steams Big Picture-läge|Tryb Big Picture Steam|Режим Big Picture|وضع الصورة الكبيرة لـSteam|โหมด Steam Big Picture|蒸汽平台大屏幕模式)\\s*$",
       "TargetJs": "audio.js"
     },
     {
-      "MatchRegexString": "Steam Big Picture Mode|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
+      "MatchRegexString": "^(Big-Picture-Modus|Chế độ Big Picture trên Steam|Mod Gambar Besar Steam|Modalità Big Picture di Steam|Mode Big Picture Steam|Modo Big Picture de Steam|Modo Big.{1,2}Picture de Steam|Steam .{1,3} Big Picture-modus|Steam .{1,3} Modo Big Picture|Steam .{1,3} modul Big Picture|Steam .{1,3} režim Big Picture|Steam .{1,3} Λειτουργία Big Picture|Steam Big Picture Mode|Steam Big Picture 모드|Steam Big Picture 模式|Steam Big Picture-tilstand|Steam Big Pictureモード|Steam Geniş Ekran Modu|Steam Nagy Kép mód|Steam режим .{1,3}Голям екран.{1,3}|Steam у режимі Big Picture|Steam 大屏幕模式|Steam.{1,2}: mode Big.{1,2}Picture|Steam: Big Picture|Steam: Big Picture-modus|Steamin televisiotila|Steams Big Picture-läge|Tryb Big Picture Steam|Режим Big Picture|وضع الصورة الكبيرة لـSteam|โหมด Steam Big Picture|蒸汽平台大屏幕模式)\\s*$|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
       "TargetJs": "position.js"
     },
     {
-      "MatchRegexString": "Steam Big Picture Mode|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
+      "MatchRegexString": "^(Big-Picture-Modus|Chế độ Big Picture trên Steam|Mod Gambar Besar Steam|Modalità Big Picture di Steam|Mode Big Picture Steam|Modo Big Picture de Steam|Modo Big.{1,2}Picture de Steam|Steam .{1,3} Big Picture-modus|Steam .{1,3} Modo Big Picture|Steam .{1,3} modul Big Picture|Steam .{1,3} režim Big Picture|Steam .{1,3} Λειτουργία Big Picture|Steam Big Picture Mode|Steam Big Picture 모드|Steam Big Picture 模式|Steam Big Picture-tilstand|Steam Big Pictureモード|Steam Geniş Ekran Modu|Steam Nagy Kép mód|Steam режим .{1,3}Голям екран.{1,3}|Steam у режимі Big Picture|Steam 大屏幕模式|Steam.{1,2}: mode Big.{1,2}Picture|Steam: Big Picture|Steam: Big Picture-modus|Steamin televisiotila|Steams Big Picture-läge|Tryb Big Picture Steam|Режим Big Picture|وضع الصورة الكبيرة لـSteam|โหมด Steam Big Picture|蒸汽平台大屏幕模式)\\s*$|BasicUI|GamepadUI|notificationtoasts|Steam Overlay",
       "TargetJs": "cargador.js"
     }
   ]

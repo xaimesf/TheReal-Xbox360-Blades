@@ -789,10 +789,16 @@
     }
   }
   // System: cada sección de la lista con su nombre (data-x360-cat) para ponerle el ícono de la 360 (blades.css "System como la 360")
+  // El nombre sale del final del id de la fila ("...«r5u»/settings/internet"), que es igual en todos los idiomas de Steam
+  const SYS_CATS = { system: 'System', internet: 'Internet', storage: 'Storage', display: 'Display', power: 'Power', audio: 'Audio',
+    controller: 'Controller', keyboard: 'Keyboard', customization: 'Customization', accessibility: 'Accessibility',
+    notifications: 'Notifications', friends: 'Friends & Chat', downloads: 'Downloads', cloud: 'Cloud', ingame: 'In Game',
+    family: 'Family', remoteplay: 'Remote Play', ingamevoice: 'In-Game Voice', gamerecording: 'Game Recording', home: 'Home',
+    library: 'Library', store: 'Store', interface: 'Interface', 'x360-shortcuts': 'Shortcuts' };
   let sysCatsT = 0, sysFrame = 0;
   function sysCats() {
     for (const it of document.querySelectorAll(S('#Main .PagedSettingsDialog_PageListItem:not([data-x360-cat])')))
-      it.setAttribute('data-x360-cat', (it.textContent || '').trim());
+      it.setAttribute('data-x360-cat', SYS_CATS[it.id.match(/\/settings\/([\w-]+)/)?.[1]] || (it.textContent || '').trim());
     // línea del borde de la elegida hasta la última fila (y se desvanece: blades.css "tanda del 2026-12-11"); medir 6000u
     // dejaba scrollear la lista sin fin
     if (root?.dataset.blade !== '4') { root?.removeAttribute('data-x360-syslist'); return; }
@@ -1823,7 +1829,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       const L = ov && ov.contains(document.activeElement) ? (ov.textContent || '').trim().toLowerCase() : '';
       if (L) {
         const first = o => ((o.sort_as || o.display_name || '').trim()[0] || '').toLowerCase();
-        idx = /^[a-z]$/.test(L) ? apps.findIndex(o => first(o) === L) : apps.findIndex(o => !/[a-z]/.test(first(o)));
+        idx = /^\p{L}$/u.test(L) ? apps.findIndex(o => first(o) === L) : apps.findIndex(o => !/\p{L}/u.test(first(o)));
       }
     }
     // foco de paso por algo de la grilla que no es un juego (pasa al mantener apretado): no se toca nada (antes el panel
@@ -5728,11 +5734,24 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       try { centerDialogs(); } catch {  }
     }, 310);
   }
+  // "Cancel" en el idioma de Steam (Steam lo traduce con varias claves; todas dicen lo mismo en inglés)
+  let cancelTxt = null;
+  function isCancel(it) {
+    if (!cancelTxt) {
+      const m = hubW().LocalizationManager?.m_mapTokens, l = new Set(['cancel']);
+      if (m?.size) {
+        for (const k of ['Button_Cancel', 'GameAction_Cancel', 'GameAction_Launch_Multiple_Cancel', 'Friend_JoinGameWait_Cancel', 'Chat_ErrorSending_Action_Cancel',
+          'CloudSyncFailed_Cancel', 'Settings_Controller_CancelBindInput']) { const v = m.get(k); if (v) l.add(v.trim().toLowerCase()); }
+        cancelTxt = l;
+      } else return /^cancel$/i.test((it.textContent || '').trim());
+    }
+    return cancelTxt.has((it.textContent || '').trim().toLowerCase());
+  }
   const onMbAct = e => {
     const box = e.target?.closest?.('[data-x360-mb]:not([data-x360-mb-out])');
     if (!box) return;
     const it = e.target?.closest?.(S('.contextMenuItem, .DialogButton, .User'));
-    if (!it || /^Cancel$/i.test((it.textContent || '').trim())) return;
+    if (!it || isCancel(it)) return;
     if (!box.__x360Parent && !box.__x360Reopen) return;
     mbLastAct = { parent: { type: 'cartel', reopen: box.__x360Reopen, parent: box.__x360Parent }, at: performance.now() };
     guideCartelAt = performance.now();
@@ -5781,7 +5800,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   function pickDress(box, opener) {
     box.setAttribute('data-x360-pick', '');
     box.__x360Row = opener?.closest(S('.Field')) || opener || pickRow;
-    for (const it of box.querySelectorAll(S('.contextMenuItem'))) if (/^Cancel$/.test(it.textContent.trim())) { it.setAttribute('data-x360-cancel', ''); try { qgNoFocus(it); } catch {  } }
+    for (const it of box.querySelectorAll(S('.contextMenuItem'))) if (isCancel(it)) { it.setAttribute('data-x360-cancel', ''); try { qgNoFocus(it); } catch {  } }
   }
   function pickPlace(box, mover) {
     const col = document.querySelector(S('#Main .PagedSettingDialog_ContentColumn'));

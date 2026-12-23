@@ -2,7 +2,17 @@
   if (window.__x360) return;
   const X = window.__x360 = {};
   const BASE = X.BASE = new URL('./', import.meta.url).href;
-  const MAIN = document.title === 'Steam Big Picture Mode';
+  // la ventana principal se llama distinto en cada idioma de Steam: se compara con el nombre que usa Steam ahora mismo
+  // (en skin.json están los de todos los idiomas)
+  const MAIN = (() => {
+    const limpio = s => String(s || '')['replace'](/\s+/g, ' ')['trim']();
+    const t = limpio(document.title);
+    if (t === 'Steam Big Picture Mode') return true;
+    for (const w of [window['opener'], window]) {
+      try { const n = limpio(w['LocalizationManager']['m_mapTokens']['get']('SP_WindowTitle_BigPicture')); if (n) return t === n; } catch {  }
+    }
+    return /Big Picture/['test'](t);
+  })();
   const TXT = { css: ['blades.css', 'guide.css', 'glyphs.css'], js: MAIN ? ['xam-notify.js', 'blades.js', 'pages.js'] : ['xam-notify.js'] };
   X.cssText = {}; X.src = {};
   // cuánto tarda cada paso del arranque (ms desde que se abrió la página): __x360['tiempos'] en DevTools
