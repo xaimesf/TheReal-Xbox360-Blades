@@ -1482,14 +1482,12 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     return best;
   }
   function prewarm() {
-    // las hojas del tema vienen de otro origen (millennium.host) y no se pueden leer por cssRules: se piden de nuevo (caché)
-    const run = async () => {
+    // las hojas que arma el cargador (style#x360-css-...) ya traen las direcciones completas; las demás no usan imágenes
+    const run = () => {
       const urls = new Set();
-      for (const sh of [...document.styleSheets]) {
-        if (!/X360-Blades/i.test(sh.href || '')) continue;
-        let t = ''; try { t = await (await fetch(sh.href)).text(); } catch { continue; }
-        for (const m of t.matchAll(/url\(\s*["']?([^"')]+\.(?:png|svg|webp|jpg))["']?\s*\)/g)) {
-          try { urls.add(new URL(m[1], sh.href).href); } catch {  }
+      for (const st of document.querySelectorAll('style[id^="x360-css-"]')) {
+        for (const m of st.textContent.matchAll(/url\(\s*["']?([^"')]+\.(?:png|svg|webp|jpg))["']?\s*\)/g)) {
+          try { urls.add(new URL(m[1], BASE).href); } catch {  }
         }
       }
       const keep = (window.__x360Warm ??= []);
