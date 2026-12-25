@@ -52,8 +52,10 @@
     const inst = instance();
     return inst?.m_history?.location?.pathname || inst?.m_locationPathname || '';
   }
+  var juegoConfAt; // Controller settings pedido desde la Guía de un juego: con el color de Games
   function bladeForPath(path) {
     if (path === '/apprunning') return 2;
+    if (juegoConfAt && performance.now() - juegoConfAt < 3000 && /^\/app\/\d+\/controllerconfigurator/.test(path)) return 2;
     // la página de una banda sonora (abierta desde Music) queda en la blade de media, no en la de games
     const app = /^\/library\/app\/(\d+)/.exec(path);
     if (app) {
@@ -659,7 +661,7 @@
       if (el.getAttribute('style') !== st) el.setAttribute('style', st);
     });
   }
-  setInterval(() => { try { if (root && !root.hasAttribute('data-x360-off')) { statusIcons(); sysCats(); sysIcons(); searchSeen(); } } catch {  } }, 500);
+  setInterval(() => { try { if (root && !root.hasAttribute('data-x360-off')) { raizMarcas(); statusIcons(); sysCats(); sysIcons(); searchSeen(); } } catch {  } }, 500);
   // (2026-12-18) el buscador ya se vio entero una vez: desde ahí, si Steam lo vacía (con un cartel abierto, como Power), el tema
   // lo sigue dibujando (blades.css final). Antes de eso no: al arrancar Steam lo pone vacío unos segundos.
   function searchSeen() {
@@ -671,6 +673,20 @@
   }
   screenPixel();
   window.addEventListener('resize', screenPixel);
+  let sysPrevList = null;
+  const sysPrevObs = new MutationObserver(() => sysPrev(sysPrevList));
+  function sysPrev(list) {
+    if (!list) return;
+    if (list !== sysPrevList) {
+      sysPrevList = list; sysPrevObs.disconnect();
+      sysPrevObs.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
+    const act = [...list.children].find(e => e.matches(S('.PagedSettingsDialog_PageListItem.Active')));
+    let prev = act?.previousElementSibling;
+    if (prev?.matches(S('.Separator'))) prev = prev.previousElementSibling;
+    for (const e of list.querySelectorAll('[data-x360-prev]')) if (e !== prev) e.removeAttribute('data-x360-prev');
+    if (prev && !prev.hasAttribute('data-x360-prev')) prev.setAttribute('data-x360-prev', '');
+  }
   function sysHead(list) {
     if (!list) return;
     const items = [...list.querySelectorAll(S(':scope > .PagedSettingsDialog_PageListItem'))];
@@ -807,6 +823,7 @@
     const items = document.querySelectorAll(S('#Main .PagedSettingsDialog_PageListItem'));
     if (root.hasAttribute('data-x360-syslist') !== (items.length > 0)) root.toggleAttribute('data-x360-syslist', items.length > 0);
     const act = [...items].find(e => e.matches(S('.Active'))), last = items[items.length - 1];
+    if (act) sysPrev(act.parentElement);
     const focus = [...items].find(it => it.matches('.gpfocus,:focus'));
     if (focus || act) sysListScroll(focus || act);
     if (act && last) {
@@ -1241,6 +1258,7 @@
         if (blade.web && inst.NavigateToSteamWeb) inst.NavigateToSteamWeb(blade.web);
         else inst.Navigate(blade.path);
       }
+      if (blade.path === '/settings') sysFocus(index);
       const started = performance.now();
       let freshSince = 0;
       // como la 360: el contenido nuevo aparece recién cuando la blade terminó de cruzar (~.2s desde el LT/RT) + un toque
@@ -1780,6 +1798,24 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     glRepeatAt = now;
     glPress(d.button, 1, d.source);
   }, true);
+  // Played Games y System: el mismo ritmo máximo al mantener (Steam no hace dos sonidos a menos de ~65 ms uno del otro)
+  let listRepeatAt = 0;
+  window.addEventListener('vgp_onbuttondown', event => {
+    const d = event.detail || {};
+    if ((d.button !== 9 && d.button !== 10) || !d.is_repeat) return;
+    if (!event.target?.closest?.(S('#Main .x360-played .xp-list, .BasicUiRoot[data-blade="4"] #Main .PagedSettingsDialog_PageList'))) return;
+    const now = performance.now();
+    // System: no se pasa a la siguiente hasta que se ve el contenido de esta (si no, quedaba una sección elegida y otra a la derecha)
+    let tope = 75;
+    try {
+      const W = hubW(), A = W.SteamUIStore.GamepadUIAudio;
+      // Steam no hace sonar un paso si todavía no terminó con el sonido del anterior (se atrasa cuando la página es pesada)
+      if (A.m_bCanPlaySound === false || A.m_pendingSoundHandle != null) tope = 160;
+      if (root?.dataset.blade === '4' && W.__x360SysOpen) tope = 400;
+    } catch {  }
+    if (now - listRepeatAt < tope) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    listRepeatAt = now;
+  }, true);
   // Borde derecho de la lista en dos piezas continuas: .gl-ea de arriba hasta la elegida y .gl-eb desde abajo de la
   // elegida hasta el final (blades.css: data-edges="ab"; "b" si la elegida es la primera; "n" sin elegida, una sola pieza)
   function glEdges() {
@@ -2239,6 +2275,30 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     setShortcutsOpen();
   }
   for (const event of ['click','keydown','vgp_onbuttondown','vgp_onok']) window.addEventListener(event,activateShortcut,true);
+  try { hubW().__x360SysWin = window; } catch {  }
+  function sysPage() {
+    const W = hubW(), R = W.SP_REACT;
+    return W.__x360SysPage || (W.__x360SysPage = function ({ page, draw }) {
+      const [shown, setShown] = R.useState(page);
+      const same = !page || !shown || shown.identifier === page.identifier;
+      R.useLayoutEffect(() => {
+        if (same) { if (shown !== page) setShown(page); return; }
+        const w = W.__x360SysWin || window;
+        let done = false, frame = 0, t = 0;
+        const stop = () => { done = true; w.cancelAnimationFrame(frame); clearTimeout(t); if (W.__x360SysOpen === open) W.__x360SysOpen = null; };
+        const open = () => { if (done) return; stop(); setShown(page); };
+        W.__x360SysOpen = open;
+        frame = w.requestAnimationFrame(() => { clearTimeout(t); t = setTimeout(open, 0); }); t = setTimeout(open, 120);
+        return stop;
+      }, [page?.identifier, same]);
+      return draw(same ? page : shown);
+    });
+  }
+  window.addEventListener('vgp_onbuttondown', e => {
+    const d = e.detail || {}, W = hubW();
+    // A o derecha antes de que entre el contenido: entra ya, y Steam sigue con el botón como siempre
+    if ((d.button === 1 || d.button === 12) && W.__x360SysOpen) try { W.SP_REACTDOM.flushSync(W.__x360SysOpen); } catch { W.__x360SysOpen?.(); }
+  }, true);
   function setPatchRoute(props) {
     const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT;
     const cache = W.__x360SetTypeCache || (W.__x360SetTypeCache = new Map());
@@ -2284,7 +2344,14 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
             // primero el que reparte las filas (PageListItemComponent), después la lista de páginas, y se sigue bajando
             // hasta el que reparte las filas
             const itemEl = A.findInReactTree(ret, x => x?.props?.PageListItemComponent);
-            if (itemEl) itemEl.props.PageListItemComponent = setItemComp(itemEl.props.PageListItemComponent);
+            if (itemEl) {
+              itemEl.props.PageListItemComponent = setItemComp(itemEl.props.PageListItemComponent);
+              const draw = itemEl.props.renderPageContent;
+              if (typeof draw === 'function' && !draw.__x360) {
+                const f = (page, ref, Comp) => R.createElement(sysPage(), { page, draw: p => draw(p, ref, Comp) });
+                f.__x360 = true; itemEl.props.renderPageContent = f;
+              }
+            }
             const pagesEl = itemEl ? null : A.findInReactTree(ret, x => Array.isArray(x?.props?.pages));
             if (pagesEl) { pagesEl.props.pages = fixPages(pagesEl.props.pages); wrap(pagesEl, depth + 1); }
             else if (!itemEl && ret?.type && typeof ret.type !== 'string') wrap(ret, depth + 1);
@@ -2363,15 +2430,38 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   }
   function hubFocus(getEl) {
     const t0 = performance.now();
+    let inside = false;
     (function tick() {
       const el = getEl();
       const page = el?.closest('.x360-page');
-      if (el && page && el.isConnected) {
-        if (page.ownerDocument.querySelector(SEARCH_FOCUS)) return;
-        const node = steamNavNode();
-        if (!page.contains(el.ownerDocument.activeElement) || (node !== undefined && !(node && node.isConnected && page.contains(node)))) el.focus({preventScroll:page.classList.contains('x360-played')});
+      if (el && page && el.isConnected && !page.closest(S('.TopLevelTransition.Exit'))) {
+        if (page.ownerDocument.querySelector(inside ? HEADER_FOCUS : SEARCH_FOCUS)) return;
+        const node = steamNavNode(), act = el.ownerDocument.activeElement;
+        if (!page.contains(act) || (node !== undefined && !(node && node.isConnected && page.contains(node)))) {
+          el.focus({preventScroll:page.classList.contains('x360-played')});
+          // con otra ventana adelante (ej. se tocó un aviso) focus() no le avisa a Steam y el mando seguía en la página vieja
+          const now = steamNavNode();
+          if (now && !page.contains(now)) try { navNodeFor(el)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch {  }
+        } else inside = true;
       }
       if (performance.now() - t0 < 2000) setTimeout(tick, 60);
+    })();
+  }
+  // System es de Steam y a veces no toma el foco al llegar con LT/RT: se le da a la sección elegida, una sola vez
+  function sysFocus(index) {
+    const t0 = performance.now();
+    (function tick() {
+      if (target >= 0 ? target !== index : active !== index) return; // ya se fue a otra blade
+      const list = [...document.querySelectorAll(S('#Main .PagedSettingsDialog_PageList'))].find(l => !l.closest(S('.TopLevelTransition.Exit')));
+      const node = steamNavNode();
+      if (list && node !== undefined) {
+        if (document.querySelector(SEARCH_FOCUS)) return;
+        const page = list.closest(S('.TopLevelTransition')) || list.parentElement;
+        if (node?.isConnected && page.contains(node)) return;
+        const row = list.querySelector('[role="tab"][aria-selected="true"]') || list.querySelector('[role="tab"]');
+        if (row) try { navNodeFor(row)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch {  }
+      }
+      if (performance.now() - t0 < 2500) setTimeout(tick, 40);
     })();
   }
   // mouse en el menú y en Achievements: pasar por arriba elige (solo si el mouse se movió de verdad)
@@ -2483,13 +2573,15 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       let raf = 0;
       const later = () => { if (!raf) raf = win.requestAnimationFrame(() => { raf = 0; f(); }); };
       const mo = r ? new win.MutationObserver(later) : null;
-      mo?.observe(r, { attributes: true, attributeFilter: ['data-x360-sub', 'data-x360-detail', 'data-blade'] });
+      mo?.observe(r, { attributes: true, attributeFilter: ['data-x360-sub', 'data-x360-detail', 'data-x360-foto', 'data-blade'] });
       const t1 = setTimeout(later, 120);
       win.addEventListener('resize', f);
       // la caja de medida cambia de tamaño sin 'resize' (escala de Steam, "Automatically Scale UI": Home quedaba chico; 2026-12-11)
       const probe = el?.ownerDocument?.getElementById('x360-page-probe');
       const ro = probe && win.ResizeObserver ? new win.ResizeObserver(later) : null;
       ro?.observe(probe);
+      // y el marco donde Steam mete la página: si cambia después de medir, el menú quedaba corrido (volver de una foto; 2026-12-25)
+      if (el?.offsetParent) ro?.observe(el.offsetParent);
       return () => { clearTimeout(t1); if (raf) win.cancelAnimationFrame(raf); mo?.disconnect(); ro?.disconnect(); win.removeEventListener('resize', f); };
     }, []);
   }
@@ -2861,12 +2953,13 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   // El buscador comparte el foco con el mando de Steam. Conservar la última
   // opción para volver, pero apagar todos los resaltados mientras se escribe.
   const SEARCH_FOCUS = S('#header .SearchAndTitleContainer:is(:focus-within, .gpfocus, .gpfocuswithin)');
-  function useSearchFocus(R, pageRef, enabled) {
+  const HEADER_FOCUS = SEARCH_FOCUS + ', #header .gpfocus';
+  function useHeaderFocus(R, pageRef) {
     const [search, setSearch] = R.useState(false);
     R.useLayoutEffect(() => {
       const doc = pageRef.current?.ownerDocument;
-      if (!enabled || !doc) return;
-      const update = () => setSearch(!!doc.querySelector(SEARCH_FOCUS));
+      if (!doc) return;
+      const update = () => setSearch(!!doc.querySelector(HEADER_FOCUS));
       const header = doc.querySelector('#header');
       const observer = new doc.defaultView.MutationObserver(update);
       if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
@@ -2878,8 +2971,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
         doc.removeEventListener('focusin', update, true);
         doc.removeEventListener('focusout', update, true);
       };
-    }, [enabled]);
-    return enabled && search;
+    }, []);
+    return search;
   }
   function HubPage(props) {
     const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
@@ -2910,7 +3003,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     }, []);
     // la opción elegida se sigue con 'focusin' del DOM: el onFocus de los Focusable de Steam a veces no llega y el
     // resaltado se quedaba trabado en la otra opción
-    const searching = useSearchFocus(R, pageRef, hub === HOME_HUB);
+    const searching = useHeaderFocus(R, pageRef);
     const [onTray, setOnTray] = R.useState(false);
     const [tray, setTray] = R.useState(trayOpen);
     useFocusIn(R, pageRef, e => {
@@ -2999,6 +3092,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   })();
 
   // ── Achievements ──
+  let achPide = 0; // juego en el que tiene que abrir (Achievements de la Guía de un juego)
   function achFetch(appid) {
     if (achLists.has(appid)) return Promise.resolve(achLists.get(appid));
     const W = hubW();
@@ -3042,15 +3136,15 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
     const [games] = R.useState(achGames);
     const [failed,setFailed] = R.useState(null);
-    const [gi, setGi] = R.useState(0);          // juego elegido (0 = All Games)
+    const [gi, setGi] = R.useState(() => games.findIndex(g => +g.appid === achPide) + 1); // juego elegido (0 = All Games)
     const [tile, setTile] = R.useState(-1);     // logro con foco (-1 = foco en la lista de juegos)
     const [, bump] = R.useState(0);
     const pageRef = R.useRef(null);
     useHubPlace(R, pageRef);
     const q = sel => pageRef.current?.querySelector(sel);
-    const giRef = R.useRef(0);
+    const giRef = R.useRef(gi);
     const [first,setFirst] = R.useState(0);
-    const [firstGame,setFirstGame] = R.useState(0);
+    const [firstGame,setFirstGame] = R.useState(Math.max(0, gi - 2));
     const [detail,setDetail] = R.useState(false);
     const reveal = (top,row) => Math.max(0,Math.min(row, Math.max(top,row-2)));
     R.useLayoutEffect(() => {
@@ -3059,7 +3153,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       if (grid) grid.style.setProperty('--x360-first', Math.min(first,1));
     }, [first,firstGame,gi,tile]);
     R.useEffect(() => {
-      hubFocus(() => pageRef.current?.querySelectorAll('.xa-game')[0]);
+      const pedido = achPide ? giRef.current : 0; achPide = 0;
+      hubFocus(() => pageRef.current?.querySelectorAll('.xa-game')[pedido]);
       const f = () => { if (!giRef.current) bump(n => n + 1); };
       achWaiters.add(f);
       return () => achWaiters.delete(f);
@@ -3227,7 +3322,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       const box=page.current?.querySelector('.xp-list');
       if (!box) return;
       top.current=Math.min(i,Math.max(0,games.length-6),Math.max(top.current,i-5));
-      box.style.setProperty('--x360-first', top.current);
+      // en la primera fila (la única que la usa): puesta en la lista, las ~300 filas recalculaban su estilo en cada paso (50 ms)
+      box.firstElementChild.style.setProperty('--x360-first', top.current);
       page.current.toggleAttribute('data-up', top.current > 0);
       page.current.toggleAttribute('data-down', top.current + 6 < games.length);
     };
@@ -3272,7 +3368,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
           const img=e.currentTarget;
           if(img.naturalWidth!==img.naturalHeight && img.src!==GL_NOICON) img.src=GL_NOICON;
         }}),h('div',{className:'xp-text'},h('div',null,g.name),h('div',null,g.info)),
-        g.score && h('div',{className:'xp-score'},g.score,h('img',{src:BASE+'imagenes/360/played-gscore.png',alt:'Steam achievements'})),shineEl(h)))
+        g.score && h('div',{className:'xp-score'},g.score,h('img',{src:BASE+'imagenes/360/played-gscore.svg',alt:'Steam achievements'})),shineEl(h)))
         : h(A.Focusable,{className:'xp-empty',noFocusRing:true},'Your games will be listed here.')),
       games.length>6 && h('div',{className:'xp-scroll','aria-hidden':true}));
   }
@@ -3662,6 +3758,12 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
         const row = Math.floor(height * dpr / 9.35);
         column.style.setProperty('--xf-row', row / dpr + 'px');
         column.style.setProperty('--xf-extra', Math.round(row * .65) / dpr + 'px');
+        // la lista empieza en un píxel entero (y un pelito más, por el redondeo de Chrome): si no, los símbolos tiemblan
+        const box = column.querySelector('.xf-list');
+        if (box) {
+          const y = (box.getBoundingClientRect().top - (parseFloat(column.style.getPropertyValue('--xf-snap')) || 0)) * dpr;
+          column.style.setProperty('--xf-snap', (Math.ceil(y - .15) + .15 - y) / dpr + 'px');
+        }
       };
       measure();
       const observer = new ResizeObserver(measure);
@@ -3915,8 +4017,9 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
     const n = MARKET_TILES.length, total = n + 3 + 2;
     const first = Math.min(hubSels[MARKET_HUB] || 0, total - 1);
-    const [sel, setSel] = R.useState(first);
+    const [sel0, setSel] = R.useState(first);
     const pageRef = R.useRef(null);
+    const sel = useHeaderFocus(R, pageRef) ? -1 : sel0; // en la barra de arriba no queda nada marcado acá
     useHubPlace(R, pageRef);
     R.useEffect(() => { hubFocus(() => pageRef.current?.querySelectorAll('.xk-item')[first]); }, []);
     useFocusIn(R, pageRef, e => {
@@ -4017,15 +4120,52 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       if (inst.Navigate === navigateFromGame) inst.Navigate = navigate;
     }, { once:true });
   }
+  // (2026-12-25) la foto a pantalla completa esconde la interfaz solo con su ruta: al volver con B, Steam deja la foto vieja en
+  // la página hasta el próximo botón y todo quedaba sin barras ni fondo
+  function fotoRuta(p) {
+    const on = /^\/media\/item\/screenshot\//.test(p || '');
+    if (root && on !== root.hasAttribute('data-x360-foto')) { root.toggleAttribute('data-x360-foto', on); try { raizMarcas(); } catch {  } }
+  }
+  // al abrirla desde un aviso a veces el mando se quedaba en el menú de atrás: B no la cerraba y arriba/abajo movían la lista
+  // de System. Se lo damos a la foto apenas Steam la arma, y ahí se termina.
+  function fotoFoco(p) {
+    const t0 = performance.now();
+    (function tick() {
+      if (currentPath() !== p || performance.now() - t0 > 4000) return;
+      const box = [...document.querySelectorAll(S('#Main .OpenedItemContainer'))].pop(), now = steamNavNode();
+      if (box && now !== undefined) {
+        if (now?.isConnected && box.contains(now)) return;
+        try { navNodeFor(box)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch {  }
+      }
+      setTimeout(tick, 80);
+    })();
+  }
+  // al volver de una foto el menú sigue armado (no corre su hubFocus) y el mando quedaba en el botón Share de la foto vieja
+  let fotoAntes = false;
+  function fotoVuelta(p) {
+    const foto = /^\/media\/item\//.test(p || ''), volvio = fotoAntes && !foto;
+    fotoAntes = foto;
+    if (foto) fotoFoco(p);
+    const hub = volvio && /^\/x360\/(home|games|media|marketplace)$/.exec(p)?.[1];
+    if (hub) hubFocus(() => {
+      if (currentPath() !== p) return null;
+      const page = [...document.querySelectorAll('.x360-page[data-hub="' + hub + '"]')].pop();
+      return page?.querySelector(':is(.xh-card, .xh-opt, .xh-tray, .xk-item).sel') || page?.querySelector('.xh-card, .xk-item');
+    });
+  }
+  const fotoAbierta = () => !!root?.hasAttribute('data-x360-foto');
   function hookHistory() {
     const inst = instance(), h = inst?.m_history;
     try { hookGameLaunch(inst); } catch { }
     if (!h?.listen || h === hookedHistory) return;
     hookedHistory = h;
     try {
-      h.listen(() => {
+      h.listen((loc, accion) => {
+        try { juegoDesdeRuta(loc, accion); } catch {  }
         try {
           const p = currentPath();
+          fotoRuta(p);
+          fotoVuelta(p);
           if (mediaGrid360 || mediaGridReturn) mediaGridRoute(p);
           if (p === HOME_HUB && root?.hasAttribute('data-x360-community')) closeCommunity();
           const sub = GAMELIB.test(p) || p === ACH_PATH || p === PLAYED_PATH || MEDIA_SUB.test(p) || FRIENDS_SUB.test(p) || MARKET_SUB.test(p);
@@ -4051,6 +4191,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     }
     // La misma protección de arranque para fotos y clips, incluso desde la Guía.
     const path = currentPath();
+    fotoRuta(path);
     if (root.hasAttribute('data-x360-mgrid') !== (path === '/media/grid')) root.toggleAttribute('data-x360-mgrid', path === '/media/grid');
     const off = !path || /^\/(login|init|oobe|update|shutdown|welcome)/.test(path) || !!instance()?.BViewingPreLoginRoute?.();
     root.toggleAttribute('data-x360-off', off);
@@ -4067,12 +4208,13 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     // pantallas internas de Games (la lista y Achievements) también: data-x360-sub marca esas (mismo modo, pero el
     // contenido no sube hasta la banda como la página de un juego)
     const gamelib = !off && GAMELIB.test(path);
-    const sub = !off && (gamelib || path === ACH_PATH || path === PLAYED_PATH || MEDIA_SUB.test(path) || FRIENDS_SUB.test(path) || MARKET_SUB.test(path)) && performance.now() >= pendingUntil;
+    const foto = !off && fotoAbierta();
+    const sub = foto ? root.hasAttribute('data-x360-sub') : !off && (gamelib || path === ACH_PATH || path === PLAYED_PATH || MEDIA_SUB.test(path) || FRIENDS_SUB.test(path) || MARKET_SUB.test(path)) && performance.now() >= pendingUntil;
     // subEnter deja las blades afuera mientras Steam todavía no cambió de página; apenas la ruta cambia (llegó la pantalla
     // nueva, o ya volviste con B) manda la ruta. Antes duraba 900ms fijos: si apretabas B antes, el menú volvía con las
     // blades afuera hasta la próxima vez que entrabas.
     if (subEnterUntil && path !== subEnterFrom) subEnterUntil = 0;
-    const detail = !off && (((DETAIL_PAGES.test(path) || sub) && performance.now() >= pendingUntil) || performance.now() < subEnterUntil);
+    const detail = foto ? root.hasAttribute('data-x360-detail') : !off && (((DETAIL_PAGES.test(path) || sub) && performance.now() >= pendingUntil) || performance.now() < subEnterUntil);
     const wasSub = root.hasAttribute('data-x360-sub');
     if (sub !== wasSub) root.toggleAttribute('data-x360-sub', sub);
     // Media Center: arriba va el logo de Windows Media Center en vez del reloj (blades.css), como en la 360
@@ -4137,14 +4279,14 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     }
     const next = bladeForPath(path);
     if (performance.now() < pendingUntil) { if (next === active) pendingUntil = 0; return; }
-    const keep = sub && active >= 0 && next >= 0 && next !== active;
+    const keep = (sub || foto) && active >= 0 && next >= 0 && next !== active;
     if (next >= 0 && next !== active && !keep) select(next, false, active < 0 ? undefined : detail && !wasDetail ? 'out' : !detail && wasDetail ? 'in' : undefined);
     else if (active < 0) select(1);
     // la página de logros lleva su propio título arriba, como en la 360
     // (se borra al salir de la web; si la web todavía no llegó, se espera hasta 4 s)
     if (webTitle && path === '/steamweb') webTitleAt = -1;
     else if (webTitle && (webTitleAt < 0 || performance.now() - webTitleAt > 4000)) webTitle = null;
-    if (title && active >= 0) {
+    if (title && active >= 0 && !(foto && !sub)) {
       let collectionName = '';
       if (gamelib && path.startsWith('/library/collection/')) {
         try { collectionName = hubW().collectionStore.GetCollection(decodeURIComponent(path.split('/')[3]))?.displayName || ''; } catch {}
@@ -4649,7 +4791,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     searchGuarded = input;
     if (node.__x360Guard) return;
     node.__x360Guard = true;
-    const can = () => !root || root.hasAttribute('data-x360-off') || (root.dataset.blade === '1' && !root.hasAttribute('data-x360-sub'));
+    const can = () => !root || root.hasAttribute('data-x360-off') || (root.dataset.blade === '1' && !root.hasAttribute('data-x360-sub') && !fotoAbierta());
     const wrap = p => Object.assign({}, p, { fnCanTakeFocus: (...a) => can() && (!p?.fnCanTakeFocus || p.fnCanTakeFocus(...a)) });
     node.m_Properties = wrap(node.m_Properties);
     const set = node.SetProperties;
@@ -4888,7 +5030,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     event.stopPropagation();
     // la lista y su barra se esconden ya: si no, Steam cambiaba los botones de abajo un cuadro antes de que se fuera la lista
     try { subSwap(); } catch {  }
-    try { (window.opener || window).MILLENNIUM_API.Navigation.NavigateBack(); } catch { try { instance()?.m_history?.goBack(); } catch {  } }
+    // siempre esta ventana: el NavigateBack de Millennium usa la activa, que a veces es la del juego
+    try { const i = instance(); if (typeof i.NavigateBack === 'function') i.NavigateBack(); else i.m_history.goBack(); } catch {  }
   }, true);
   let tabsHold = false, tabsClampUntil = 0;
   const scrollTopDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
@@ -4947,6 +5090,10 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   // Sonidos de Steam sin cortes: Steam cierra su AudioContext cuando termina cada sonido y lo vuelve a crear en el
   // siguiente (crearlo traba la pantalla 35-75ms: era el corte al abrir el menú F1). Se deja abierto: se anula el cierre
   // diferido del administrador de audio de Steam (se busca por webpack: el módulo que tiene DelayedCleanupContextIfInactive).
+  // En Test Device Inputs, Steam necesita recibir los dos gatillos, incluso sin foco.
+  function testingControllerInputs() {
+    return /^\/controller\/devicesupport(?:\/|$)/.test(currentPath());
+  }
   // Red de seguridad para L2/R2: si llega uno y la navegación de Steam de la ventana principal no tiene nada elegido, Steam
   // solo toma el foco (con un sonido de "confirmación") y tira el botón. En ese caso el tema cambia de blade igual y Steam ni
   // se entera (así no suena nada raro). Va por delegado (F.__x360Trig) por si Steam vuelve a crear la ventana.
@@ -4956,10 +5103,10 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     F.__x360Trig = (ctx, button) => {
       if (button !== TRIGGER_LEFT && button !== TRIGGER_RIGHT) return false;
       if (!root || root.hasAttribute('data-x360-off') || active < 0) return false;
-      if (ctx?.ActiveWindow !== window) return false;
+      if (ctx?.ActiveWindow !== window || testingControllerInputs()) return false;
       const tr = ctx.m_LastActiveNavTree;
       if (!tr || tr.id !== 'GamepadUI_Full_Root' || tr.GetLastFocusedNode?.()) return false;
-      if (!root.hasAttribute('data-x360-detail') && !root.hasAttribute('data-x360-pick') && !root.hasAttribute('data-x360-blur')) go((target >= 0 ? target : active) + (button === TRIGGER_LEFT ? -1 : 1));
+      if (!root.hasAttribute('data-x360-detail') && !fotoAbierta() && !root.hasAttribute('data-x360-pick') && !root.hasAttribute('data-x360-blur')) go((target >= 0 ? target : active) + (button === TRIGGER_LEFT ? -1 : 1));
       return true;
     };
     if (F.__x360TrigHook) return;
@@ -5011,9 +5158,10 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   }
   function stylePopups() {
     const trees = instance()?.m_FocusNavContext?.m_rgGamepadNavigationTrees || [];
-    for (const tree of trees) {
-      let doc;
-      try { doc = tree?.m_window?.document; } catch { continue; }
+    popupSheets(trees.map(t => { try { return t?.m_window?.document; } catch { return null; } }));
+  }
+  function popupSheets(docs) {
+    for (const doc of docs) {
       if (!doc?.head || doc === document) continue;
       ensureDefs(doc);
       for (const file of POPUP_SHEETS) {
@@ -5080,8 +5228,9 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const t = event.target;
     const loose = !t || t === window || t === document || t === document.body || t === document.documentElement;
     if ((!loose && !t.closest?.('#GamepadUI_Full_Root')) || active < 0) return;
+    if (testingControllerInputs()) return;
     event.stopPropagation();
-    if (root?.hasAttribute('data-x360-detail')) return;
+    if (root?.hasAttribute('data-x360-detail') || fotoAbierta()) return;
     if (root?.hasAttribute('data-x360-pick') || root?.hasAttribute('data-x360-blur')) return;
     go((target >= 0 ? target : active) + (button === TRIGGER_LEFT ? -1 : 1));
   }, true);
@@ -5387,6 +5536,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   // en la actualización del 2026-12-16 (la tabla de Millennium no la tiene). guide.css usa data-x360-open.
   function guideIsOpen(menu) {
     if (menu?.__gLeaving) return false;
+    if (menu?.__gInst) return juegoAbierta(menu);
     try { const ms = instance()?.MenuStore; if (ms && 'm_eOpenSideMenu' in ms) return ms.m_eOpenSideMenu === 1; } catch {  }
     return menu.matches(S('.Open'));
   }
@@ -5394,13 +5544,29 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const open = guideIsOpen(menu);
     if (open !== menu.hasAttribute('data-x360-open')) menu.toggleAttribute('data-x360-open', open);
   }
+  const letras = new Map();
+  function letraGris(el, l, peso) {
+    const k = l + peso, pone = () => { el.style.setProperty('--x360-letra', letras.get(k)); el.setAttribute('data-x360-letra', ''); };
+    if (letras.has(k)) return pone();
+    const fuente = peso + ' 161px "NXE Convection"';
+    document.fonts.load(fuente, l).then(() => {
+      if (!letras.has(k)) {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d'); g.font = fuente; g.fillStyle = '#00000080';
+        const m = g.measureText(l);
+        g.fillText(l, 125 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, 125 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+        letras.set(k, 'url(' + c.toDataURL() + ')');
+      }
+      pone();
+    }).catch(() => {});
+  }
   function guideHint(doc, letter, label) {
     const el = doc.createElement('div');
     el.className = 'x360-guide-hint' + (label ? '' : ' x360-guide-off');
     el.dataset.btn = letter;
     if (label) { const t = doc.createElement('span'); t.textContent = label; el.append(t); }
     const g = doc.createElement('i');
-    if (!label) g.textContent = letter;
+    if (!label) { g.textContent = letter; letraGris(g, letter, 700); }
     el.append(g);
     // tecla que se ve en vez del botón cuando se usa el teclado (Esc / Enter)
     if (label) { const k = doc.createElement('kbd'); k.className = 'x360-guide-key'; el.append(k); }
@@ -5445,22 +5611,23 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     // todavía oculta y la transición terminaba antes de verse (y una animación creada al volverse visible termina de golpe:
     // el reloj de la ventanita salta). Al hacerse visible el panel se pone afuera sin transición (data-x360-enter, también
     // apaga lo que aparece después: botones, hora, leyendas, anillo) y, dos cuadros después, se suelta.
-    doc.defaultView.addEventListener('resize', () => { try { styleGuide(); } catch {  } });
+    const refresh = wide => { if (menu.__gInst) return styleGuideMenu(menu); if (wide) guideWiden(true); styleGuide(); };
+    doc.defaultView.addEventListener('resize', () => { try { refresh(); } catch {  } });
     doc.addEventListener('visibilitychange', () => {
       guideMarkOpen(menu);
       if (doc.visibilityState !== 'visible' || !menu.hasAttribute('data-x360-open')) return;
       guideApplySkin(panel);
       const win = doc.defaultView;
       panel.setAttribute('data-x360-enter', '');
-      try { guideWiden(true); styleGuide(); } catch {  }
+      try { refresh(true); } catch {  }
       const t0 = performance.now(), wantW = Math.min(guideW() - 20, 400);
       const waitReady = () => {
         if (doc.visibilityState !== 'visible' || !menu.hasAttribute('data-x360-open')) return;
-        try { styleGuide(); } catch {  }
-        if ((win.innerWidth >= wantW && win.innerHeight >= 300) || performance.now() - t0 > 220) {
+        try { refresh(); } catch {  }
+        if (menu.__gInst || (win.innerWidth >= wantW && win.innerHeight >= 300) || performance.now() - t0 > 220) {
           win.requestAnimationFrame(() => win.requestAnimationFrame(() => panel.removeAttribute('data-x360-enter')));
         } else {
-          try { guideWiden(true); } catch {  }
+          try { refresh(true); } catch {  }
           win.requestAnimationFrame(waitReady);
         }
       };
@@ -5715,6 +5882,13 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     g.removeAttribute('id');
     for (const n of g.querySelectorAll('[id]')) n.removeAttribute('id');
     g.setAttribute('data-x360-mb-out', '');
+    const enJuego = juegos.get(el.ownerDocument.defaultView);
+    if (enJuego) {
+      el.ownerDocument.body.append(g);
+      el.ownerDocument.defaultView.setTimeout(() => g.remove(), 310);
+      if (ret) juegoVolver(enJuego, ret);
+      return;
+    }
     (root || document.body).append(g);
     try { centerDialogs(); } catch {  }
     setTimeout(() => {
@@ -5751,6 +5925,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const box = e.target?.closest?.('[data-x360-mb]:not([data-x360-mb-out])');
     if (!box) return;
     const it = e.target?.closest?.(S('.contextMenuItem, .DialogButton, .User'));
+    // Cancel en Exit game: lo mismo que B
+    if (it && isCancel(it) && box.__x360Parent?.type === 'opciones') markMbBack(e.target);
     if (!it || isCancel(it)) return;
     if (!box.__x360Parent && !box.__x360Reopen) return;
     mbLastAct = { parent: { type: 'cartel', reopen: box.__x360Reopen, parent: box.__x360Parent }, at: performance.now() };
@@ -5952,7 +6128,9 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   }
   function styleGuide() {
     const menu = guideMenu();
-    if (!menu) return;
+    if (menu) styleGuideMenu(menu);
+  }
+  function styleGuideMenu(menu) {
     const doc = menu.ownerDocument;
     if (!menu.hasAttribute('data-x360-guide')) {
       menu.setAttribute('data-x360-guide', '');
@@ -5960,6 +6138,12 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       const mark = e => { if (e.target?.closest?.(S('.Item'))) guideClickAt = performance.now(); };
       menu.addEventListener('vgp_onok', mark, true);
       menu.addEventListener('click', mark, true);
+      const lado = e => {
+        if (e.type === 'keydown' ? e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' : e.detail?.button !== 11 && e.detail?.button !== 12) return;
+        if (!menu.contains(e.target) && !e.target?.closest?.('[data-x360-jlist]')) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+      };
+      for (const t of ['vgp_ondirection', 'vgp_onbuttondown', 'keydown']) doc.defaultView.addEventListener(t, lado, true);
       // (2026-12-18) una opción que abre otro cartel (Power: OpenPowerMenu) va como la Guía derecha: primero la Guía se va
       // (igual que con B) y cuando terminó de salir entra el cartel. Si Steam lo abría en el mismo momento, la ventanita
       // del menú dejaba de verse a mitad de la salida: el contenido se borraba, el panel quedaba quieto y se apagaba el
@@ -5974,6 +6158,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
         e.stopPropagation();
         if (item.__x360Wait) return; // el click que Steam manda después del A
         item.__x360Wait = true;
+        if (menu.__gInst) return juegoCartel(menu, item, act);
         const reopen = () => { try { act(item); } catch {  } };
         guideCartelAt = performance.now();
         mbOpening = { parent: { type: 'guide' }, reopen, at: performance.now() };
@@ -5994,6 +6179,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const now = clockText();
     if (clock.textContent !== now) clock.textContent = now;
     guideKeys(panel);
+    if (!menu.__gInst) try { juegoResume(menu, panel); } catch {  }
     const items = [...menu.querySelectorAll(S('.Item'))].filter(i => !panel.contains(i) && i.getClientRects().length);
     if (!items.length) return;
     // filas, en el orden de Steam: la primera es la tarjeta, la última el botón grande, la anteúltima solo texto
@@ -6041,7 +6227,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       let name = '', avatar = '';
       try { const p = hubW().friendStore.m_FriendsUIFriendStore.m_self.persona; name = p.m_strPlayerName || ''; avatar = p.avatar_url_full || p.avatar_url_medium || ''; } catch {  }
       const pic = card.querySelector('.x360-guide-pic'), sub = card.querySelector('.x360-guide-sub');
-      const src = avatar || P + 'ico_64x_DefaultPicture.png';
+      const src = (menu.__gInst && juegoIcono(menu.__gInst)) || avatar || P + 'ico_64x_DefaultPicture.png';
       if (pic.getAttribute('src') !== src) pic.setAttribute('src', src);
       if (sub.textContent !== name) sub.textContent = name;
     }
@@ -6050,6 +6236,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     // y del ancho de la caja de Steam (la ventanita no deja pasarse de ahí)
     const win = doc.defaultView;
     if ((win?.innerHeight || 0) < 200) {
+      if (menu.__gInst) return;
       guideWiden(false);
       const H = window.innerHeight, W = guideW(), size = 'pre:' + H + ',' + W;
       if (panel.dataset.size === size) return;
@@ -6073,7 +6260,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       }
       limit = Math.min(limit, a.getBoundingClientRect().right);
     }
-    guideWiden();
+    if (!menu.__gInst) guideWiden();
     const y = -Math.round(M.top / sy);
     const h = Math.round((win?.innerHeight || M.height) / sy);
     // unidades de escena de la Guía (770 de alto): --u; el panel mide 632 (hasta el borde de la blade)
@@ -6083,6 +6270,649 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     panel.dataset.size = size;
     Object.assign(panel.style, { top: y + 'px', height: h + 'px', width: W + 'px' });
     panel.style.setProperty('--u', h / 770 + 'px');
+  }
+  const juegos = new Map(); // ventana del juego -> instancia de Steam
+  const juegoTrees = inst => inst?.m_FocusNavContext?.m_rgGamepadNavigationTrees || [];
+  function juegoMenu(inst) {
+    for (const t of juegoTrees(inst)) {
+      try { const m = t.m_window?.document?.querySelector(S('#MainNavMenuContainer .Menu')); if (m) return m; } catch {  }
+    }
+    return null;
+  }
+  const juegoCaja = menu => menu.closest('#MainNavMenuContainer');
+  function juegoAbierta(menu) {
+    if (menu.__gGone || (menu.__gHold || 0) > performance.now()) return false;
+    return menu.__gInst.MenuStore?.m_eOpenSideMenu === 1 && !juegoCaja(menu)?.hasAttribute('data-x360-jfoco');
+  }
+  // sacar algo de la navegación del mando (esconderlo con CSS no alcanza)
+  function juegoNodo(inst, el) {
+    for (const t of juegoTrees(inst)) {
+      for (let n = t.m_Root, d = 0; n && d < 20; d++) {
+        if (n.m_element === el) return n;
+        n = (n.m_rgChildren || []).find(c => c.m_element?.contains(el));
+      }
+    }
+    return null;
+  }
+  const juegoIr = (inst, el) => { try { return juegoNodo(inst, el)?.BTakeFocus(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch { return false; } };
+  function juegoSinFoco(inst, el) {
+    if (!el || el.__x360SinFoco) return;
+    const node = juegoNodo(inst, el);
+    if (!node) return;
+    el.__x360SinFoco = true;
+    const can = () => {
+      if (el.closest('[data-x360-jno], [data-x360-jhome]')) return false;
+      // con las opciones o una hoja abiertas, a la Guía se vuelve solo con B: con el analógico a la izquierda se escapaba
+      const g = juegoMenu(inst);
+      if (g?.contains(el)) return !juegoCaja(g)?.hasAttribute('data-x360-jfoco') || performance.now() - (g.__gB || -1e4) < 400;
+      const m = el.closest('[data-x360-jlist]') && juegoMenu(inst);
+      return !m || !m.__gHoja || performance.now() - (m.__gCancel || -1e4) < 400;
+    };
+    const wrap = p => Object.assign({}, p, { fnCanTakeFocus: (...a) => can() && (!p?.fnCanTakeFocus || p.fnCanTakeFocus(...a)) });
+    node.m_Properties = wrap(node.m_Properties);
+    const set = node.SetProperties;
+    node.SetProperties = function (p) { return set.call(this, wrap(p)); };
+  }
+  const juegoApp = inst => { try { return hubW().appStore.GetAppOverviewByAppID(inst.params.appid) || null; } catch { return null; } };
+  const juegoIcono = inst => { const ov = juegoApp(inst); try { return ov && hubW().appStore.GetIconURLForApp(ov) || ''; } catch { return ''; } };
+  function juegoHome(menu) {
+    const items = [...menu.querySelectorAll(S('.Item'))].filter(i => !i.closest('.x360-guide'));
+    // Steam pone una fila por CADA juego abierto, una raya y las 8 de siempre. Queda la de este juego; las otras y Home, afuera
+    const n = items.length - 8;
+    if (n < 1) return;
+    const nombre = i => (i.getAttribute('aria-label') || i.textContent || '').trim();
+    const mio = juegoApp(menu.__gInst)?.display_name;
+    menu.__gItem = items.slice(0, n).find(i => nombre(i) === mio) || items[0];
+    menu.__gNombre = nombre(menu.__gItem);
+    items.forEach((it, i) => {
+      const fuera = i <= n && it !== menu.__gItem, fila = it.parentElement;
+      if (fila.hasAttribute('data-x360-jhome') !== fuera) fila.toggleAttribute('data-x360-jhome', fuera);
+      if (fuera) juegoSinFoco(menu.__gInst, it);
+    });
+  }
+  // opciones del juego: el panel de Steam que va al lado del menú, como un cartel de la 360
+  function juegoPanel(menu) {
+    const caja = juegoCaja(menu);
+    const sub = [...caja.children].find(e => e !== menu && e.querySelector('[role="button"]'));
+    if (!sub) return;
+    const doc = menu.ownerDocument;
+    for (const f of [menu, ...menu.querySelectorAll(S('.Focusable'))]) if (!f.closest('.x360-guide')) juegoSinFoco(menu.__gInst, f);
+    if (!sub.hasAttribute('data-x360-jsub')) {
+      // Steam lo crea de nuevo cada vez que se pasa por la tarjeta: nace ya afuera (sin esto salía volando por encima de la Guía)
+      sub.setAttribute('data-x360-jnuevo', '');
+      sub.setAttribute('data-x360-jsub', '');
+      void sub.offsetWidth; doc.defaultView.getComputedStyle(sub).transform;
+      sub.removeAttribute('data-x360-jnuevo');
+    }
+    const lista = [...sub.querySelectorAll('[role="button"]')].map(b => b.parentElement).find(p => p.querySelectorAll(':scope > [role="button"]').length > 1);
+    if (lista) {
+      // Steam la vuelve a dibujar (ej. con el mando): se repasa siempre qué va y qué no
+      for (const v of sub.querySelectorAll('[data-x360-jlist]')) if (v !== lista) v.removeAttribute('data-x360-jlist');
+      if (!lista.hasAttribute('data-x360-jlist')) lista.setAttribute('data-x360-jlist', '');
+      // al lado de la lista Steam pone el contenido de la opción (guías, notas, grabación): va en la hoja ancha (juegoHoja)
+      const col = lista.parentElement.nextElementSibling;
+      if (col && !col.hasAttribute('data-x360-jcol')) {
+        for (const v of sub.querySelectorAll('[data-x360-jcol]')) v.removeAttribute('data-x360-jcol');
+        col.setAttribute('data-x360-jcol', '');
+      }
+      const lapiz = col?.querySelector('button:not([data-x360-txt]) > svg[class*="TextNewNote"]');
+      if (lapiz) lapiz.parentElement.setAttribute('data-x360-txt', hubW().LocalizationManager?.LocalizeString?.('#AppDetails_NewNote') || 'New Note');
+      for (const f of [lista, ...lista.querySelectorAll(S('.Focusable'))]) juegoSinFoco(menu.__gInst, f);
+      for (let a = lista; a && a !== sub; a = a.parentElement) {
+        if (a.hasAttribute('data-x360-jno')) a.removeAttribute('data-x360-jno');
+        if (a !== lista && !a.hasAttribute('data-x360-jpath')) a.setAttribute('data-x360-jpath', '');
+        for (const o of a.parentElement.children) {
+          if (o === a || o === col || o.classList.contains('x360-jdeco') || o.classList.contains('x360-jhoja') || o.hasAttribute('data-x360-jno')) continue;
+          o.setAttribute('data-x360-jno', '');
+          for (const f of [o, ...o.querySelectorAll(S('.Focusable'))]) juegoSinFoco(menu.__gInst, f);
+        }
+      }
+    }
+    let deco = sub.querySelector(':scope > .x360-jdeco');
+    if (!deco) {
+      deco = doc.createElement('div');
+      deco.className = 'x360-jdeco';
+      const bg = doc.createElement('img'); bg.alt = '';
+      const t = doc.createElement('div'); t.className = 'x360-jtitle';
+      const c = doc.createElement('div'); c.className = 'x360-jclock';
+      deco.append(bg, t, c, guideHint(doc, 'Y'), guideHint(doc, 'X'), guideHint(doc, 'B', 'Back'), guideHint(doc, 'A', 'Select'));
+      sub.prepend(deco);
+    }
+    let hoja = sub.querySelector(':scope > .x360-jhoja');
+    if (!hoja) {
+      // la misma chapa de la Guía, estirada: la imagen a la derecha y dos copias de su parte lisa (una en espejo) a la izquierda
+      hoja = doc.createElement('div');
+      hoja.className = 'x360-jhoja';
+      for (const k of ['c', 'b', 'a']) { const t = doc.createElement('div'); t.className = 'x360-jchapa'; t.dataset.k = k; const i = doc.createElement('img'); i.alt = ''; t.append(i); hoja.append(t); }
+      const t = doc.createElement('div'); t.className = 'x360-jtitle';
+      const marco = doc.createElement('div'); marco.className = 'x360-jmarco';
+      const c = doc.createElement('div'); c.className = 'x360-jclock';
+      marco.append(c, guideHint(doc, 'B', 'Back'), guideHint(doc, 'A', 'Select'));
+      const izq = doc.createElement('div'); izq.className = 'x360-jmarco'; izq.dataset.k = 'izq';
+      izq.append(guideHint(doc, 'Y'), guideHint(doc, 'X'));
+      hoja.append(t, izq, marco);
+      deco.after(hoja);
+    }
+    const s = guideSkin(), src = BASE + 'imagenes/360/' + (s ? 'guia-temas/' + s + '/' : '') + 'guia-x-base.png';
+    for (const img of [deco.firstChild, ...hoja.querySelectorAll('img')]) if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+    for (const [caj, cls, txt] of [[deco, '.x360-jtitle', menu.__gNombre || ''], [deco, '.x360-jclock', clockText()], [hoja, '.x360-jtitle', menu.__gTitulo || ''], [hoja, '.x360-jclock', clockText()]]) {
+      const el = caj.querySelector(cls);
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+    try { guideKeys(deco); guideKeys(hoja); } catch {  }
+  }
+  // con el foco en las opciones del juego la Guía sale y entra el cartel; al volver, al revés
+  // nombre interno de la opción (la key de React: resume, details, guides, notes...); el texto cambia con el idioma
+  function juegoClave(b) {
+    const k = Object.keys(b).find(n => n.startsWith('__reactFiber'));
+    for (let f = k && b[k], i = 0; f && i < 8; f = f.return, i++) if (f.key) return String(f.key);
+    return '';
+  }
+  // Guides, Notes y Game Recording: Steam las muestra al lado de la lista; van en una hoja ancha de la Guía
+  function juegoHoja(menu, b) {
+    const caja = juegoCaja(menu), win = menu.ownerDocument.defaultView, yo = { entro: false, de: b };
+    menu.__gHoja = yo;
+    menu.__gTitulo = (b.textContent || '').trim();
+    caja.style.setProperty('--x360-jz', String(Math.max(1, Math.round(win.innerHeight / 770 * 130) / 100)));
+    caja.setAttribute('data-x360-jhojaon', '');
+    juegoPanel(menu);
+    // Steam le da el foco al contenido; si todavía no había cargado (Notes se baja aparte), se insiste
+    for (const ms of [350, 900, 1800, 3000]) win.setTimeout(() => {
+      if (menu.__gHoja !== yo || yo.entro) return;
+      const col = caja.querySelector('[data-x360-jcol]');
+      const el = [...(col?.children || [])].find(e => e.getClientRects().length);
+      if (el) juegoIr(menu.__gInst, el);
+    }, ms);
+  }
+  function juegoHojaFuera(menu) {
+    if (!menu.__gHoja) return;
+    menu.__gHoja = null;
+    menu.__gHojaFin = performance.now();
+    juegoCaja(menu)?.removeAttribute('data-x360-jhojaon');
+  }
+  function juegoFoco(menu) {
+    const caja = juegoCaja(menu);
+    if (!caja || menu.__gLeaving || menu.__gGone) return; // __gGone: ya salió todo y viene un cartel
+    const foc = caja.querySelector('.gpfocus');
+    if (menu.__gInst.MenuStore?.m_eOpenSideMenu !== 1) { caja.removeAttribute('data-x360-jfoco'); juegoHojaFuera(menu); return; }
+    if (!foc) return;
+    if (menu.contains(foc)) menu.__gUlt = foc;
+    const col = caja.querySelector('[data-x360-jcol]'), hoja = menu.__gHoja;
+    if (col?.contains(foc)) {
+      if (hoja) { hoja.entro = true; return; }
+      // Steam recuerda la última pantalla y le da el foco solo: sin haberla elegido no se entra
+      if (juegoIr(menu.__gInst, caja.hasAttribute('data-x360-jfoco') ? caja.querySelector('[data-x360-jlist] > [role="button"]') : menu.__gUlt?.isConnected ? menu.__gUlt : menu.__gItem)) return;
+    } else if (hoja) {
+      if (!hoja.entro) return;
+      juegoHojaFuera(menu); // B: Steam devuelve el foco a la lista
+    }
+    // recién abierta: siempre arranca en la Guía (Steam se acordaba de la última opción del juego)
+    if (!menu.contains(foc) && performance.now() - (menu.__gAbrio || -1e4) < 500 && juegoIr(menu.__gInst, menu.__gItem)) return;
+    const en = !menu.contains(foc), antes = caja.hasAttribute('data-x360-jfoco');
+    if (en === antes) return;
+    // a las opciones se entra solo con A: Steam, al pasar por la tarjeta, carga la última opción y a veces le da el foco (la Guía salía y volvía a entrar)
+    if (en && performance.now() - (menu.__gEntra || -1e4) > 700 && juegoIr(menu.__gInst, menu.__gUlt?.isConnected ? menu.__gUlt : menu.__gItem)) return;
+    caja.toggleAttribute('data-x360-jfoco', en);
+    if (!en) {
+      caja.setAttribute('data-x360-jvuelta', '');
+      menu.ownerDocument.defaultView.setTimeout(() => caja.removeAttribute('data-x360-jvuelta'), 1100);
+    }
+    guideMarkOpen(menu);
+  }
+  // Xbox Dashboard: el Home de Steam se abría adentro del juego con su aspecto; va a Home de Big Picture, con el juego abierto atrás
+  function juegoDashboard(inst, abrir) {
+    try { inst.MenuStore.CloseSideMenus(); } catch {  }
+    const win = inst.BrowserWindow;
+    win.setTimeout(() => {
+      if (!abrir) try { instance().Navigate(HOME_HUB); } catch {  }
+      try { SteamClient.Window.ShowWindow(); SteamClient.Window.BringToFront(); } catch {  }
+      // con Big Picture ya a la vista: tapado por el juego, sus relojes casi no andan y la entrada no se vería. Y con el mando ya
+      // acá: si no, la pantalla se abría sin nada elegido
+      let n = 0;
+      if (abrir) win.setTimeout(function ya() {
+        if (!document.hasFocus() && n++ < 10) { win.setTimeout(ya, 50); return; }
+        mandoAca();
+        try { abrir(); } catch {  }
+        for (const ms of [100, 300, 600, 1000, 1600, 2500]) setTimeout(mandoAca, ms);
+      }, 200);
+    }, 340);
+  }
+  function mandoTomar(win, tienda) {
+    const F = hubW().FocusNavController, mio = F?.FindContextForRootWindow(win), act = F?.m_ActiveContext;
+    if (!mio || act === mio) return false;
+    if (act) act.SetActive(false, act.m_activeWindow);
+    const web = win.document.hasFocus() ? undefined : tienda ? 'MainBrowser' : mio.BIsActive() ? mio.m_activeBrowserView : undefined;
+    mio.SetActive(true, win, web);
+    return true;
+  }
+  function mandoAca() {
+    try {
+      const F = hubW().FocusNavController, act = F?.m_ActiveContext, mio = F?.FindContextForRootWindow(window);
+      // en la tienda el foco lo tiene la página web: al tomarlo, Steam a veces dejaba el mando sin ventana y el botón siguiente iba al juego
+      const tienda = !act && !document.hasFocus() && /^\/steamweb/.test(currentPath());
+      if (!mio || act === mio || !(document.hasFocus() || tienda || (mio.BIsActive() && mio.m_activeBrowserView))) return;
+      // act vacío: ninguna ventana tiene el mando (pasa un momento al salir del juego, y a veces quedaba así)
+      const inst = act && juegos.get(act.RootWindow);
+      if (act && (!inst || inst.MenuStore?.m_eOpenSideMenu || inst.CompositionStateStore?.m_eLastPushedToWebHelperCompositionState?.eCompositionMode >= 2)) return;
+      if (!mandoTomar(window, tienda)) return;
+      setTimeout(() => {
+        try {
+          if (F.m_ActiveContext !== mio || mio.m_activeBrowserView || document.querySelector('.gpfocus')) return;
+          if (root?.hasAttribute('data-x360-gamelib')) libFocusList();
+          else F.GetActiveNavTree()?.TakeFocus(1);
+        } catch {  }
+      }, 120);
+    } catch {  }
+  }
+  // lo mismo al revés: con la Guía del juego abierta, el mando tiene que estar en la ventana del juego
+  function mandoJuego(inst) {
+    try { if (inst.MenuStore.m_eOpenSideMenu === 1 && inst.BrowserWindow.document.visibilityState === 'visible') mandoTomar(inst.BrowserWindow); } catch {  }
+  }
+  let juegoDesde = null; // { inst, clave, key: la entrada del historial, en: se está en esa pantalla }
+  function juegoRuta(inst, args, clave) {
+    const ruta = String(args[0]?.pathname || args[0]), logros = /^\/library\/app\/(\d+)\/achievements/.exec(ruta);
+    juegoDashboard(inst, () => {
+      guideClickAt = performance.now();
+      if (/controllerconfigurator/.test(ruta)) juegoConfAt = performance.now();
+      if (logros) { achPide = +logros[1]; achLists.delete(achPide); args = [ACH_PATH]; } // los logros del tema, en ese juego
+      juegoDesde = { inst, clave, nueva: true, en: false };
+      instance().m_history.push(...args);
+    });
+  }
+  function juegoDesdeRuta(loc, accion) {
+    const d = juegoDesde;
+    if (!d) return;
+    if (d.nueva) { d.nueva = false; d.en = true; d.key = loc.key; d.path = loc.pathname; return; }
+    // Settings cambia de página sola al elegir otra categoría: sigue siendo la misma pantalla
+    if (d.en && (accion === 'REPLACE' || /^\/settings/.test(d.path) && /^\/settings/.test(loc.pathname))) d.key = loc.key;
+    d.en = loc.key === d.key;
+  }
+  function juegoRegreso() {
+    const d = juegoDesde;
+    if (!d?.en) return false;
+    juegoDesde = null;
+    const inst = d.inst, win = inst.BrowserWindow, menu = juegoMenu(inst);
+    if (!menu || !win || win.closed || !juegos.has(win)) return false; // el juego ya se cerró: B normal
+    try { inst.NavigateToRunningApp(); } catch {  }
+    hubW().SteamClient.Apps.RaiseWindowForGame(inst.params.gameid);
+    win.setTimeout(() => {
+      menu.__gHold = performance.now() + 1200; // la Guía no entra: van directo las opciones
+      hubW().SteamClient.Overlay.SetOverlayState(inst.params.gameid, 2);
+      inst.MenuStore.OpenSideMenu(1);
+      juegoAOpciones(inst, menu, d.clave);
+    }, 250);
+    return true;
+  }
+  // con el menú recién abierto: directo a las opciones del juego, en la opción de donde se había salido
+  function juegoAOpciones(inst, menu, clave) {
+    const win = inst.BrowserWindow;
+    let n = 0;
+    (function ir() {
+      const l = [...(juegoCaja(menu)?.querySelectorAll('[data-x360-jlist] > [role="button"]') || [])];
+      const b = l.find(x => juegoClave(x) === clave) || l[0];
+      if (b) { menu.__gAbrio = -1e4; menu.__gEntra = performance.now(); if (juegoIr(inst, b) && b.classList.contains('gpfocus')) return; }
+      if (n++ < 20) win.setTimeout(ir, 60);
+      else { menu.__gHold = 0; guideMarkOpen(menu); }
+    })();
+  }
+  function juegoFila(menu, item) {
+    const filas = m => [...(m?.querySelectorAll(S('.Item')) || [])].filter(i => !i.closest('.x360-guide'));
+    const nombre = i => (i.getAttribute('aria-label') || i.textContent || '').trim();
+    const mias = filas(menu), n = mias.indexOf(item);
+    if (n <= mias.length - 8 || n === mias.length - 1) return null; // las de los juegos, Home y Power van aparte
+    const otra = filas(guideMenu()).find(i => nombre(i) === nombre(item));
+    return otra ? () => { guideClickAt = performance.now(); otra.click(); } : null;
+  }
+  // En Big Picture con un juego abierto, la Y de la Guía vuelve al juego
+  function juegoResume(menu, panel) {
+    const y = panel.querySelector('.x360-guide-hint[data-btn="Y"]');
+    if (!y) return;
+    const app = () => hubW().SteamUIStore?.MainRunningApp;
+    const volver = () => {
+      const a = app();
+      if (!a) return;
+      // como el Resume de Steam: si la ventana del juego quedó en otra página (pasa al cerrar un segundo juego), vuelve al juego
+      for (const o of juegos.values()) if (o.params?.appid === a.appid) try { o.NavigateToRunningApp(); } catch {  }
+      try { instance().MenuStore.CloseSideMenus(); } catch {  }
+      setTimeout(() => { try { hubW().SteamClient.Apps.RaiseWindowForGame(a.gameid); } catch {  } }, 340); // en Big Picture no existe SteamClient.Apps
+    };
+    if (!menu.__gResume) {
+      menu.__gResume = true;
+      const w = menu.ownerDocument.defaultView;
+      const enY = e => {
+        if (e.type === 'keydown' ? e.code !== 'KeyY' : e.detail?.button !== 4) return;
+        if (!app() || !guideIsOpen(menu)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat && !e.detail?.is_repeat) volver();
+      };
+      w.addEventListener('vgp_onbuttondown', enY, true);
+      w.addEventListener('keydown', enY, true);
+    }
+    const hay = !!app();
+    if (hay !== y.classList.contains('x360-guide-off')) return;
+    const nueva = guideHint(menu.ownerDocument, 'Y', hay ? 'Resume Game' : '');
+    if (hay) {
+      nueva.querySelector('kbd').textContent = 'Y';
+      nueva.addEventListener('click', e => { e.stopPropagation(); volver(); });
+    }
+    y.replaceWith(nueva);
+  }
+  // Power y otras opciones que abren un cartel: la Guía sale y recién ahí Steam abre el cartel (que cierra el menú solo)
+  function juegoCartel(menu, item, act) {
+    const win = menu.__gInst.BrowserWindow;
+    const reopen = () => { try { act(item); } catch {  } };
+    menu.__gGone = true;
+    guideMarkOpen(menu);
+    hookAudio();
+    qgSound('x360_guide_close.wav');
+    win.setTimeout(() => {
+      item.__x360Wait = false;
+      mbOpening = { parent: { type: 'guide' }, reopen, at: performance.now() };
+      reopen();
+    }, 310);
+  }
+  function juegoSalir(inst, menu, b) {
+    if (b.__x360Wait) return; // el click que Steam manda después del A
+    b.__x360Wait = true;
+    const win = inst.BrowserWindow, clave = juegoClave(b), act = fiberFind(b, p => typeof p?.onActivate === 'function' && 'text' in p ? p.onActivate : null, 8);
+    const reopen = () => { try { act(); } catch {  } };
+    menu.__gGone = true;
+    juegoCaja(menu)?.removeAttribute('data-x360-jfoco');
+    guideMarkOpen(menu);
+    hookAudio();
+    qgSound('x360_guide_close.wav');
+    win.setTimeout(() => {
+      b.__x360Wait = false;
+      mbOpening = { parent: { type: 'opciones', clave }, reopen, at: performance.now() };
+      reopen();
+    }, 310);
+  }
+  // B en un cartel: vuelve a la Guía o al cartel anterior. El menú se abre ya (si no, Steam esconde todo y vuelve al juego) y
+  // la Guía entra cuando el cartel terminó de salir
+  function juegoVolver(inst, ret) {
+    const menu = juegoMenu(inst), win = inst.BrowserWindow;
+    try {
+      if (ret.parent.type === 'opciones' && menu) {
+        menu.__gHold = performance.now() + 1500; // la Guía no entra: van directo las opciones
+        inst.MenuStore.OpenSideMenu(1);
+        win.setTimeout(() => juegoAOpciones(inst, menu, ret.parent.clave), 60);
+      } else if (ret.parent.type === 'guide') {
+        if (menu) menu.__gHold = performance.now() + 300;
+        inst.MenuStore.OpenSideMenu(1);
+        win.setTimeout(() => { try { if (menu) guideMarkOpen(menu); } catch {  } }, 310);
+      } else if (typeof ret.parent.reopen === 'function') {
+        mbOpening = { parent: ret.parent.parent, reopen: ret.parent.reopen, at: performance.now() };
+        ret.parent.reopen();
+      }
+    } catch {  }
+  }
+  function juegoTeclado(inst, menu) {
+    const win = inst.BrowserWindow;
+    if (!menu || !win || win.closed) return;
+    const va = inst.MenuStore?.m_eOpenSideMenu === 1 && inst.VirtualKeyboardManager?.IsShowingVirtualKeyboard?.Value;
+    const k = va && win.document.querySelector(S('.VirtualKeyboardContainer') + ' [class*="Layout_"]');
+    const W = win.innerWidth, H = win.innerHeight;
+    const alto = k ? Math.round(k.getBoundingClientRect().height) : 0, clave = alto ? alto + ' ' + W + ' ' + H : '';
+    if (clave === (menu.__gVk || '')) return;
+    let b = null;
+    for (const e of win.document.querySelectorAll('div:empty')) {
+      if (e.getBoundingClientRect().height < 200) continue;
+      b = fiberFind(e, q => q?.browser?.SetBounds && q.visible ? q.browser : null, 4);
+      if (b) break;
+    }
+    if (!b && alto) return;
+    menu.__gVk = clave;
+    const html = menu.ownerDocument.documentElement;
+    const medir = h => { try { b?.SetBounds(0, 0, W, h); } catch {  } };
+    if (alto) {
+      html.style.setProperty('--x360-vh', H + 'px');
+      html.style.setProperty('--x360-vk', alto + 'px');
+      html.setAttribute('data-x360-vk', '');
+      win.setTimeout(() => { if (menu.__gVk === clave) medir(H - alto); }, 40);
+    } else {
+      medir(H);
+      win.setTimeout(() => {
+        if (menu.__gVk) return;
+        html.removeAttribute('data-x360-vk');
+        for (const v of ['--x360-vh', '--x360-vk']) html.style.removeProperty(v);
+      }, 120);
+    }
+  }
+  function juegoMedida(inst, menu) {
+    const win = inst.BrowserWindow, mw = menu.ownerDocument.defaultView, W = win.innerWidth, H = win.innerHeight;
+    if (inst.MenuStore?.m_eOpenSideMenu || W < 200 || H < 200 || (mw.innerWidth === W && mw.innerHeight === H)) return;
+    const k = W + 'x' + H, now = performance.now();
+    if (menu.__gMedida !== k) { menu.__gMedida = k; menu.__gHueco = 0; menu.__gMedidaAt = -1e4; }
+    if (now - menu.__gMedidaAt < 700) return;
+    const br = [...win.document.querySelectorAll('div:empty')].map(p => fiberFind(p, q => q?.browser?.SetBounds ? q.browser : null, 4)).filter(Boolean)[menu.__gHueco];
+    if (!br) return;
+    menu.__gMedidaAt = now; menu.__gHueco++;
+    try { br.SetBounds(0, 0, W, H); } catch {  }
+  }
+  function juegoSync(inst) {
+    const win = inst.BrowserWindow, off = !!root?.hasAttribute('data-x360-off');
+    if (!win || win.closed || off) return;
+    const doc = win.document, menu = juegoMenu(inst);
+    popupSheets([doc, menu?.ownerDocument]);
+    for (const d of [doc, menu?.ownerDocument]) if (d && !d.documentElement.hasAttribute('data-x360-juego')) d.documentElement.setAttribute('data-x360-juego', '');
+    if (menu) {
+      menu.__gInst = inst;
+      if (!menu.__gJuego) {
+        menu.__gJuego = true;
+        const mw = menu.ownerDocument.defaultView;
+        mw.addEventListener('resize', () => { try { styleGuideMenu(menu); } catch {  } });
+        new MutationObserver(() => { try { juegoHome(menu); juegoPanel(menu); juegoFoco(menu); } catch {  } })
+          .observe(juegoCaja(menu), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+        const enY = e => {
+          if (e.type === 'keydown' ? e.code !== 'KeyY' : e.detail?.button !== 4) return;
+          if (juegoAbierta(menu) && !e.target?.closest?.('[contenteditable="true"], input, textarea')) { e.preventDefault(); e.stopImmediatePropagation(); }
+        };
+        mw.addEventListener('vgp_onbuttondown', enY, true);
+        mw.addEventListener('keydown', enY, true);
+        // A en la tarjeta: las opciones del juego (Steam volvía al juego, lo mismo que B, y quedaban escondidas a la derecha)
+        const enA = e => {
+          if (!menu.__gItem?.contains(e.target) || !juegoAbierta(menu)) return;
+          const b = juegoCaja(menu).querySelector('[data-x360-jlist] > [role="button"]');
+          if (!b) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          menu.__gAbrio = -1e4;
+          menu.__gEntra = performance.now();
+          juegoIr(inst, b);
+        };
+        mw.addEventListener('vgp_onok', enA, true);
+        mw.addEventListener('click', enA, true);
+        const enFila = e => {
+          const item = e.target?.closest?.(S('.Item'));
+          if (!item || !menu.contains(item)) return;
+          const abrir = juegoFila(menu, item);
+          if (!abrir) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (performance.now() - (menu.__gFila || -1e4) < 800) return; // el click que Steam manda después del A
+          menu.__gFila = performance.now();
+          juegoDashboard(inst, abrir);
+        };
+        mw.addEventListener('vgp_onok', enFila, true);
+        mw.addEventListener('click', enFila, true);
+        // opciones del juego: el contenido va en la hoja; las que son una pantalla entera de Steam van a las blades
+        const enOp = e => {
+          const b = e.target?.closest?.('[data-x360-jlist] [role="button"]');
+          if (!b || !juegoCaja(menu)?.hasAttribute('data-x360-jfoco') || menu.__gHoja) return;
+          const id = inst.params.appid, k = menu.__gClave = juegoClave(b);
+          if (/^(guides|notes)$|recording/.test(k)) { juegoHoja(menu, b); return; }
+          if (k === 'exit') { e.preventDefault(); e.stopImmediatePropagation(); juegoSalir(inst, menu, b); return; }
+          const ruta = k === 'controller-settings' ? '/app/' + id + '/controllerconfigurator/main' : k === 'achievements' ? '/library/app/' + id + '/achievements/my/individual' : '';
+          if (!ruta) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (performance.now() - (menu.__gFila || -1e4) < 800) return;
+          menu.__gFila = performance.now();
+          juegoRuta(inst, [ruta], k);
+        };
+        const actuo = () => { inst.__x360Act = performance.now(); };
+        for (const t of ['vgp_onok', 'click']) { mw.addEventListener(t, actuo, true); mw.addEventListener(t, enOp, true); }
+        // B en esas opciones: vuelve a la Guía, como en los carteles (Steam cerraba todo)
+        const enB = e => {
+          if (e.type === 'vgp_onbuttondown' ? e.detail?.button !== 2 : e.type === 'keydown' && e.key !== 'Escape') return;
+          // en la hoja Steam vuelve solo (de una guía a la lista de guías, y de ahí a las opciones)
+          if (menu.__gHoja) {
+            menu.__gCancel = performance.now();
+            // Escape escribiendo una nota: el cuadro de texto se lo quedaba y no se podía salir
+            const texto = e.type === 'keydown' && e.target?.closest?.('[contenteditable="true"], input, textarea');
+            if (menu.__gHoja.entro && !texto) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            const de = menu.__gHoja.de;
+            juegoHojaFuera(menu);
+            juegoIr(inst, de);
+            return;
+          }
+          if (performance.now() - (menu.__gHojaFin || -1e4) < 250) return;
+          if (!juegoCaja(menu)?.hasAttribute('data-x360-jfoco') && !(performance.now() - (menu.__gB || 0) < 60)) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (performance.now() - (menu.__gB || 0) < 60) return;
+          menu.__gB = performance.now();
+          juegoIr(inst, menu.__gItem);
+        };
+        for (const t of ['vgp_onbuttondown', 'vgp_oncancel', 'keydown']) mw.addEventListener(t, enB, true);
+      }
+      juegoHome(menu);
+      styleGuideMenu(menu);
+      juegoPanel(menu);
+      juegoFoco(menu);
+      juegoTeclado(inst, menu);
+      juegoMedida(inst, menu);
+    }
+    juegoCarteles(inst, doc);
+  }
+  function juegoCarteles(inst, doc) {
+    let n = 0;
+    for (const box of doc.querySelectorAll(S('.BasicContextMenuContainer'))) {
+      if (box.hasAttribute('data-x360-mb-out') || box.querySelector('[role="listbox"]')) continue;
+      n++;
+      if (!box.hasAttribute('data-x360-metal')) box.setAttribute('data-x360-metal', '');
+      mbDress(box);
+    }
+    for (const d of doc.querySelectorAll(S('.GamepadDialogOverlay .DialogContent'))) {
+      if (d.hasAttribute('data-x360-mb-out') || (!d.hasAttribute('data-x360-mb') && !mbSimpleDialog(d))) continue;
+      n++;
+      mbDress(d);
+    }
+    // con la Guía o un cartel: sin la barra de arriba ni la de abajo de Steam (guide.css)
+    doc.documentElement.toggleAttribute('data-x360-guia', n > 0 || inst.MenuStore?.m_eOpenSideMenu === 1);
+    // una sola sombra sobre el juego para la Guía y los carteles (guide.css): las de Steam se sumaban y quedaba casi negro al pasar de
+    // una a otro. Se saca un ratito después, por si ya viene lo siguiente
+    const html = doc.documentElement, pag = inst.LocationPathName !== '/apprunning', velo = !pag && (n > 0 || inst.MenuStore?.m_eOpenSideMenu > 0);
+    html.toggleAttribute('data-x360-pag', pag); // con una página de Steam abierta en el juego quedan las sombras de Steam
+    if (velo) { inst.__x360Velo = 0; html.setAttribute('data-x360-velo', ''); juegoCapa(inst, true); }
+    else if (html.hasAttribute('data-x360-velo')) {
+      if (!inst.__x360Velo) { inst.__x360Velo = performance.now(); inst.BrowserWindow.setTimeout(() => { try { juegoCarteles(inst, doc); } catch {  } }, 70); }
+      else if (performance.now() - inst.__x360Velo > 60) { inst.__x360Velo = 0; html.removeAttribute('data-x360-velo'); juegoCapa(inst, false); }
+    }
+  }
+  // entre un cartel y la Guía no queda nada abierto por un instante: Steam escondía toda su capa y la mostraba de nuevo con un fundido
+  // (se veía el juego sin sombra y la Guía transparente). Con la sombra puesta se le pide que la deje a la vista (2 = Overlay)
+  function juegoCapa(inst, va) {
+    const cs = inst.CompositionStateStore;
+    if (!cs?.AddMinimumCompositionStateRequest || va === !!inst.__x360Capa) return;
+    try {
+      if (va) { inst.__x360Capa = Symbol('x360'); cs.AddMinimumCompositionStateRequest(2, inst.__x360Capa); }
+      else { const k = inst.__x360Capa; inst.__x360Capa = null; cs.RemoveMinimumCompositionStateRequest(2, k); }
+    } catch {  }
+  }
+  function juegoHook(inst, win) {
+    juegos.set(win, inst);
+    // View game details, Recording Settings, enlaces...: Steam cambia la página de la ventana del juego (con su aspecto)
+    const hist = inst.m_history, push = hist?.push;
+    if (typeof push === 'function') hist.push = function (to, ...rest) {
+      const ruta = typeof to === 'string' ? to : to?.pathname || '';
+      if (/^\/(settings|library|media|steamweb|app\/\d+\/controllerconfigurator)(\/|$)/.test(ruta) && performance.now() - (inst.__x360Act || -1e4) < 1500) {
+        inst.__x360Act = -1e4;
+        juegoRuta(inst, [to, ...rest], juegoMenu(inst)?.__gClave);
+        return;
+      }
+      return push.call(this, to, ...rest);
+    };
+    const ms = inst.MenuStore, doc = win.document;
+    const abrir = ms.OpenSideMenu, cerrar = ms.CloseSideMenus;
+    // cerrar la Guía con su salida (como qgHookMenu)
+    const salir = (self, then) => {
+      const menu = juegoMenu(inst);
+      if (self.m_eOpenSideMenu !== 1 || !menu || menu.__gGone || menu.ownerDocument.visibilityState !== 'visible') return false;
+      if (menu.__gLeaving) return true;
+      const caja = juegoCaja(menu);
+      guideLeave(menu, () => { if (self.m_eOpenSideMenu === 1) then(); });
+      caja?.removeAttribute('data-x360-jfoco');
+      juegoHojaFuera(menu);
+      return true;
+    };
+    ms.OpenSideMenu = function (D, ...rest) {
+      if (D !== 1 && salir(this, () => abrir.call(this, D, ...rest))) return;
+      const r = abrir.call(this, D, ...rest);
+      if (D === 1) {
+        const menu = juegoMenu(inst);
+        if (menu) { menu.__gGone = false; menu.__gAbrio = performance.now(); }
+        for (const ms of [200, 500, 900]) setTimeout(() => mandoJuego(inst), ms);
+      }
+      try { juegoSync(inst); } catch {  }
+      return r;
+    };
+    if (typeof cerrar === 'function') ms.CloseSideMenus = function (...a) {
+      if (salir(this, () => { cerrar.apply(this, a); try { juegoSync(inst); } catch {  } })) return;
+      const r = cerrar.apply(this, a);
+      try { juegoSync(inst); } catch {  }
+      return r;
+    };
+    // carteles: se visten en el mismo cuadro en que aparecen y salen animados, como en Big Picture
+    const obs = new MutationObserver(muts => {
+      let toca = false;
+      for (const m of muts) {
+        for (const n of m.removedNodes) {
+          if (n.nodeType !== 1 || n.hasAttribute('data-x360-mb-out')) continue;
+          const els = n.matches('[data-x360-mb]') ? [n] : n.querySelectorAll('[data-x360-mb]:not([data-x360-mb-out])');
+          for (const el of els) { toca = true; try { mbLeaveGhost(el); } catch {  } }
+        }
+        if (!toca) toca = [...m.addedNodes].some(isDialogNode);
+      }
+      if (toca) try { juegoCarteles(inst, doc); } catch {  }
+    });
+    obs.observe(doc.documentElement, { childList: true, subtree: true });
+    doc.addEventListener('vgp_onok', onMbAct, true);
+    doc.addEventListener('click', onMbAct, true);
+    doc.addEventListener('vgp_oncancel', e => { markMbBack(e.target); }, true);
+    win.addEventListener('vgp_onbuttondown', e => { if (e.detail?.button === 2) markMbBack(e.target); }, true);
+    win.addEventListener('keydown', e => { if (e.key === 'Escape') markMbBack(e.target); }, true);
+    const paso = () => { try { juegoSync(inst); } catch {  } mandoAca(); };
+    paso();
+    const reloj = win.setInterval(paso, 250);
+    // el teclado: apenas se abre o se cierra, sin esperar al reloj
+    const tecla = inst.VirtualKeyboardManager?.IsShowingVirtualKeyboard?.Subscribe?.(() => {
+      for (const ms of [0, 30, 80, 150]) win.setTimeout(() => { try { juegoTeclado(inst, juegoMenu(inst)); } catch {  } }, ms);
+    });
+    const fin = () => { juegos.delete(win); obs.disconnect(); juegoCapa(inst, false); try { win.clearInterval(reloj); tecla?.Unsubscribe(); } catch {  } };
+    win.addEventListener('pagehide', fin, { once: true });
+    window.addEventListener('pagehide', fin, { once: true });
+  }
+  function juegoWatch(popup) {
+    if (!/overlay/i.test(popup?.m_strName || popup?.name || '')) return;
+    let n = 0;
+    const win = popup.window || popup.m_popup;
+    if (!win || win === window || win.closed || win.__x360Juego) return;
+    win.__x360Juego = true;
+    // Steam avisa apenas crea la ventana: su menú tarda un rato en estar
+    (function buscar() {
+      if (win.closed) return;
+      try {
+        const inst = [...((window.opener || window).SteamUIStore.WindowStore.OverlayWindows || [])].find(i => i.BrowserWindow === win);
+        if (inst && !inst.IsGamepadUIOverlayWindow()) return; // el overlay de escritorio no se toca
+        if (inst?.MenuStore) return juegoHook(inst, win);
+      } catch {  }
+      if (n++ < 80) win.setTimeout(buscar, 250);
+    })();
+  }
+  function juegoStart() {
+    const pm = (window.opener || window).g_PopupManager;
+    const reg = pm?.AddPopupCreatedCallback?.(juegoWatch);
+    for (const t of ['focus', 'blur']) window.addEventListener(t, () => { if (juegos.size) for (const ms of [0, 150, 500]) setTimeout(mandoAca, ms); });
+    window.addEventListener('pagehide', () => { try { reg?.Unregister?.(); } catch {  } }, { once: true });
+    for (const p of pm?.GetPopups?.() || []) juegoWatch(p);
   }
   const QG_TABS = { 4: ['Quick Settings', 'qg-settings.png'],
     5: ['Performance', 'qg-performance.png'], 6: ['Help', 'qg-help.svg'] };
@@ -6214,7 +7044,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     pics.className = 'x360-guide-pics';
     const base = doc.createElement('img'); base.alt = ''; base.dataset.k = 'base'; pics.append(base);
     const frames = doc.createElement('div'); frames.className = 'x360-guide-frames'; pics.append(frames);
-    for (const k of ['no', '1', '2', '3']) { const im = doc.createElement('img'); im.alt = ''; im.dataset.k = k; frames.append(im); }
+    for (const k of ['no', '2', '3', '4']) { const im = doc.createElement('img'); im.alt = ''; im.dataset.k = k; frames.append(im); }
     panel.prepend(pics);
     guideApplySkin(panel);
     fillHints(panel);
@@ -6231,6 +7061,9 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     // Con mouse Steam cambia el foco DOM sin agregar la clase gpfocus.
     qam.addEventListener('focusin', e => qgAudioFocus(qam, e.target), true);
     new MutationObserver(() => qgSync(qam)).observe(qam, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // opciones con nombre a la izquierda (guide.css, "[data-x360-rot]"): la marca va antes de pintar
+    const rotulos = () => { for (const f of qam.querySelectorAll(S('.PanelOuterNav .Field'))) { const on = !!f.querySelector(S('.FieldLabel')); if (f.hasAttribute('data-x360-rot') !== on) f.toggleAttribute('data-x360-rot', on); } };
+    new MutationObserver(rotulos).observe(qam, { subtree: true, childList: true }); rotulos();
     // A en una fila: adentro de esa opción (aunque no tenga nada que elegir, como "No new notifications")
     qam.addEventListener('vgp_onok', e => { if (e.target?.closest?.(S('.Tabs .Tab'))) { qam.__qgIn = true; qgSync(qam); } }, true);
     // mouse adentro de una opción: pasar por arriba de una fila la elige (su casilla o botón si tiene; pedido 2026-12-11)
@@ -6297,7 +7130,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     let k = 'no';
     [...panel.querySelectorAll('.x360-guide-row')].forEach((row, i) => {
       const on = !!row.__item && (row.__item.classList.contains('gpfocus') || (!f && row.__item === qam.ownerDocument.activeElement));
-      if (on) k = String(i + 1);
+      if (on) k = String(i + 2); // Tres filas centrales, sin desplazar la textura de la Guía.
       if (on !== row.hasAttribute('data-focus')) row.toggleAttribute('data-focus', on);
     });
     for (const im of panel.querySelectorAll('.x360-guide-pics img')) if (im.classList.contains('on') !== (im.dataset.k === k)) im.classList.toggle('on', im.dataset.k === k);
@@ -6369,7 +7202,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       try { then(); } catch {  }
       try { centerDialogs(); } catch {  }
     };
-    setTimeout(go, 310);
+    // en un juego el reloj es el de su ventana: el de Big Picture, tapado, va a 1 por segundo
+    (menu.__gInst?.BrowserWindow || window).setTimeout(go, 310);
   }
   let qgFriendsOk = false;
   function qgHookMenu() {
@@ -6394,8 +7228,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
         if (D === 2 && this.m_eQuickAccessTab === 3 && !qgFriendsOk) {
           try { this.SetQuickAccessTab?.(0); } catch {  }
           guideClickAt = performance.now();
-          const A = hubW().MILLENNIUM_API;
-          subEnter(() => { friendsTab = 0; A.Navigation.Navigate(FRIENDS_PATH); friendsSwitch?.(0); }, false, true);
+          // en Big Picture siempre: A.Navigation va a la ventana activa, que con un juego abierto puede ser la del juego
+          subEnter(() => { friendsTab = 0; instance().Navigate(FRIENDS_PATH); friendsSwitch?.(0); }, false, true);
           return;
         }
         if (D === 2) {
@@ -6462,6 +7296,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     if (!h || h.__x360Back || typeof h.goBack !== 'function') return;
     const orig = h.goBack, W = window.opener || window;
     h.goBack = function (...a) {
+      // pantalla abierta desde las opciones de un juego: B vuelve al juego
+      try { if (juegoRegreso()) return orig.apply(this, a); } catch {  }
       try {
         const p = h.location?.pathname || '';
         if (root && !root.hasAttribute('data-x360-off') && (BLADES.some(b => b.path === p) || /^\/settings/.test(p))) {
@@ -6502,6 +7338,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
           if (g.matches(S(':is(.DialogButton, .Tab, .MenuButton, .SearchAndTitleContainer, .Toggle, .Collection)')) || g.closest(S('.SearchAndTitleContainer')) || g.closest(S('#Main .GamepadLibrary .CollectionContents .Collection')) || g.closest('[data-x360-mb]')) ring.push('off');
           if (g.matches(S('#Main .AppDetailsRoot :is(a[role="button"], .ChooseButton, .ControllerSupportRow .Focusable)'))) ring.push('off');
           if (g.closest(S('#Main .PagedSettingsDialog'))) ring.push('set');
+          if (g.matches(S('#Main .PagedSettingsDialog [role="radio"]'))) ring.push('off');
           if (g.matches(S('#Main .FamilyMemberRow'))) ring.push('fam');
         }
       }
@@ -6711,7 +7548,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const F = footer.getBoundingClientRect();
     if (!F.width) return;
     const cs = getComputedStyle(footer);
-    const xL = F.left + (parseFloat(cs.paddingLeft) || 0);
+    let xL = F.left + (parseFloat(cs.paddingLeft) || 0);
     let xR = F.right - (parseFloat(cs.paddingRight) || 0);
     // misma distancia al borde de la barra de abajo a la izquierda que a la derecha (en System la barra es más corta de un lado)
     const bandsEl = nav?.querySelector('.x360-bands');
@@ -6744,7 +7581,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       const r = any.getBoundingClientRect(), gr = glyphOf(any);
       glyphPad = Math.max(0, Math.round(getComputedStyle(any).flexDirection === 'row-reverse' ? r.right - gr.right : gr.left - r.left));
     }
-    const yUpper = geo ? F.top + geo.off : any ? Math.min(...legends.map(l => natural(l).top)) : F.top + (parseFloat(cs.paddingTop) || 0);
+    let yUpper = geo ? F.top + geo.off : any ? Math.min(...legends.map(l => natural(l).top)) : F.top + (parseFloat(cs.paddingTop) || 0);
+    if (!kbMode && !root.hasAttribute('data-x360-detail')) { const u = innerHeight / 770; xL += Math.round(21 * u); xR -= Math.round(26 * u); yUpper -= Math.round(7 * u); }
     const yLower = yUpper + Math.round(g * 1.03); // pegaditos, como en la 360
     const out = Math.round(g * 0.68); // la fila de abajo va un poco más hacia afuera, siguiendo la curva
     const place = (l, left, top) => {
@@ -6792,6 +7630,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
         el.textContent = h.letter;
         // renglón 9 % más bajo que la bola: con la letra NXE Convection la tinta queda 1-1,5 px abajo del centro (medido)
         el.style.cssText = `left:${Math.round(h.x - F.left)}px;top:${Math.round(h.y - F.top)}px;width:${hintSize}px;height:${hintSize}px;line-height:${hintSize - Math.round(hintSize * 0.09)}px;font-size:${Math.round(hintSize * 0.63)}px`;
+        letraGris(el, h.letter, 700); // la misma letra gruesa que en la Guía. Después de cssText: si no, se borra la imagen
         return el;
       });
       // A de mentira: copia de un botón real de Steam (mismo tamaño y letra) con la imagen de la A y el texto "Select"
@@ -6835,7 +7674,18 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   let dialogFrame = 0;
   const DIALOG_SEL = [S('.GamepadDialogOverlay'), S('.BasicContextMenuContainer'), S('.contextMenuContents'), S('.ModalOverlayContent'), S('.VirtualKeyboardContainer')].join(', ');
   const isDialogNode = n => n.nodeType === 1 && (n.matches(DIALOG_SEL) || !!n.querySelector(DIALOG_SEL));
+  function raizMarcas() {
+    if (!root) return;
+    const poner = (n, on) => { if (root.hasAttribute(n) !== on) root.toggleAttribute(n, on); };
+    const marcar = (sel, n, dentro) => { for (const e of document.querySelectorAll(sel)) { const on = !!e.querySelector(dentro); if (e.hasAttribute(n) !== on) e.toggleAttribute(n, on); } };
+    marcar(S('#Main .GamepadPage'), 'data-x360-mandos', S(':scope > .Container > svg.ControllerOutline'));
+    marcar(S('.BasicContextMenuContainer'), 'data-x360-share', S(':scope > .ShareSheet'));
+    poner('data-x360-friends', !!document.querySelector('#Main .x360-friends'));
+    poner('data-x360-visor', root.hasAttribute('data-x360-foto') && !!document.querySelector(S('#Main .OpenedItemContainer .FocusedScreenshot')));
+  }
   const dialogObserver = new MutationObserver(muts => {
+    try { raizMarcas(); } catch {  }
+    if (root?.dataset.blade === '4') try { sysPrev(document.querySelector(S('#Main .PagedSettingsDialog_PageList'))); } catch {  }
     if (root?.dataset.blade === '4' && !root.hasAttribute('data-x360-off') && !sysFrame) {
       sysFrame = requestAnimationFrame(() => { sysFrame = 0; try { sysCats(); sysIcons(); } catch {  } });
     }
@@ -6877,4 +7727,5 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   window.addEventListener('pagehide', () => { observer.disconnect(); dialogObserver.disconnect(); clearInterval(timer); clearInterval(dialogTimer); }, { once: true });
   sync();
   stylePopups();
+  try { juegoStart(); } catch {  }
 })();

@@ -2,7 +2,7 @@
   "name": "The Real Xbox 360 Blades",
   "author": "Xaime",
   "description": "Turns Steam Big Picture into the Xbox 360 Blades dashboard: swipeable Marketplace, Home, Games, Media and System blades with their animations, sounds, Guide menu and message boxes.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "header_image": "https://raw.githubusercontent.com/xaimesf/TheReal-Xbox360-Blades/main/preview/cover.jpg",
   "splash_image": "https://raw.githubusercontent.com/xaimesf/TheReal-Xbox360-Blades/main/preview/splash.jpg",
   "github": { "owner": "xaimesf", "repo_name": "TheReal-Xbox360-Blades" },

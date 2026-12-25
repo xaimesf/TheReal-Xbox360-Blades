@@ -14,7 +14,7 @@ files, so it looks and feels like the console, not just a lookalike.
 
 - **Five blades**: Marketplace, Home, Games, Media and System, with the original swipe, open and close animations and timings.
 - **Sounds**: the dashboard sounds for every action (moving, selecting, going back, switching blades, opening the Guide, notifications). They are preloaded, so they play instantly. No extra plugin is needed.
-- **Guide menu** (Xbox button / F1): the Blades Guide with its skins, clock and shortcuts.
+- **Guide menu** (Xbox button / F1): the Blades Guide with its skins, clock and shortcuts. It also opens inside games.
 - **Message boxes**: Steam's pop-up menus (Power, game options, Share…) look like the Xbox 360 message boxes, and submenus open as a new Guide.
 - **Friends and Chats**: friends list with tabs (Friends, Favorites, Groups) and a separate Chats page, with chat built in.
 - **Games, Achievements, Music, Pictures and Videos** pages styled like the dashboard lists.

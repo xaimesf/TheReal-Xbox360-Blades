@@ -29,7 +29,31 @@ function toastIcon(toast) {
   }
   return im;
 }
+const cajas = new WeakMap();
+function svgBox(img) {
+  if (cajas.has(img)) return cajas.get(img);
+  const n = 96, c = document.createElement("canvas"); c.width = c.height = n;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n);
+  const d = g.getImageData(0, 0, n, n).data, p = [];
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { const k = (i - 3) / 4; p.push([k % n + .5, (k / n | 0) + .5]); }
+  let r = null;
+  if (p.length) {
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]), min = a => a.reduce((m, v) => Math.min(m, v)), max = a => a.reduce((m, v) => Math.max(m, v));
+    const cx = (min(xs) + max(xs)) / 2, cy = (min(ys) + max(ys)) / 2;
+    r = { cx: cx / n, cy: cy / n, r: max(p.map(q => Math.hypot(q[0] - cx, q[1] - cy))) / n };
+  }
+  cajas.set(img, r);
+  return r;
+}
 function drawRoundIcon(ctx, img, x, y, w, h) {
+  if (/^data:image\/svg/.test(img.src)) {
+    const b = svgBox(img), lado = Math.min(w, h), libre = lado / 2 - 1.2;
+    if (b && b.r * lado > libre) {
+      const t = libre / b.r;
+      ctx.drawImage(img, x + w / 2 - b.cx * t, y + h / 2 - b.cy * t, t, t);
+      return;
+    }
+  }
   const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
   ctx.save();
   ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - .2, 0, Math.PI * 2); ctx.clip();
@@ -249,6 +273,7 @@ function attach(toast, title) {
   canvas.dataset.xam="";
   canvas.setAttribute("aria-hidden","true");
   toast.append(canvas);
+  toast.setAttribute("data-xam-on",""); // para achievements.css (antes ":has(> canvas)": hacía lenta toda la pantalla)
   const ctx=canvas.getContext("2d");
   document.fonts.load('16px "NXE Convection"');
   let wanted=0, measured=false; // largo de la barra para este texto (se mide una vez, con la letra ya cargada)
@@ -260,7 +285,7 @@ function attach(toast, title) {
   if(exitAt>=251){ const turn=(exitAt-186)%120; if(turn>55) exitAt-=turn-55; else if(turn<5) exitAt-=turn+65; }
   const endFrame=exitAt+54;
   function draw(now) {
-    if (!canvas.isConnected || !toast.matches(selector)) {canvas.remove();return;}
+    if (!canvas.isConnected || !toast.matches(selector)) {canvas.remove();if(!toast.querySelector("canvas[data-xam]")) toast.removeAttribute("data-xam-on");return;}
     if(!started) started=now;
     const elapsed=Math.min(endFrame,(now-started)*.06);
     const frame=elapsed<exitAt?(elapsed<186?elapsed:65+(elapsed-186)%120):186+elapsed-exitAt;

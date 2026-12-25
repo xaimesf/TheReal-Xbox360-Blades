@@ -14,7 +14,7 @@ dashboard real, así que se ve y se siente como la consola, no como una imitaci�
 
 - **Cinco blades**: Marketplace, Home, Games, Media y System, con las animaciones y los tiempos originales para pasar, abrir y cerrar.
 - **Sonidos**: los del dashboard para cada acción (moverse, elegir, volver, cambiar de blade, abrir la Guía, notificaciones). Se cargan al abrir, así que suenan al instante. No hace falta ningún plugin aparte.
-- **Menú Guía** (botón Xbox / F1): la Guía de las Blades con sus skins, el reloj y los accesos directos.
+- **Menú Guía** (botón Xbox / F1): la Guía de las Blades con sus skins, el reloj y los accesos directos. También se abre adentro de los juegos.
 - **Cuadros de mensaje**: los menús de Steam (Apagar, opciones del juego, Compartir…) se ven como los de la Xbox 360, y los submenús se abren como una Guía nueva.
 - **Amigos y chats**: lista de amigos con pestañas (Friends, Favorites, Groups) y una página aparte de Chats, con el chat adentro.
 - **Juegos, logros, música, fotos y videos** con el estilo de las listas del dashboard.

@@ -99,12 +99,16 @@ html[data-x360-popup] #browserview_target, #QuickAccess-NA { background: transpa
   position: absolute; left: calc(18.24 * var(--u)); top: calc(14.4 * var(--u)); width: calc(61.44 * var(--u)); height: calc(61.44 * var(--u));
   flex: none; object-fit: cover;
 }
+
 #MainNavMenuContainer .x360-guide-lines {
-  position: absolute; left: calc(95.04 * var(--u)); top: calc(10.56 * var(--u)); right: calc(10 * var(--u));
-  display: flex; flex-direction: column; min-width: 0;
+  position: absolute; left: calc(95.04 * var(--u)); top: calc(15.23 * var(--u)); right: calc(10 * var(--u)); min-width: 0;
 }
-#MainNavMenuContainer .x360-guide-lines > * { height: calc(33.6 * var(--u)); display: flex; align-items: center; }
+#MainNavMenuContainer .x360-guide-lines > * {
+  display: block; box-sizing: content-box; height: calc(28.8 * var(--u)); line-height: calc(28.8 * var(--u)); white-space: nowrap;
+  padding: 0 0 calc(6 * var(--u)); margin-bottom: calc(-6 * var(--u));
+}
 #MainNavMenuContainer .x360-guide-sub { overflow: hidden; text-overflow: ellipsis; }
+
 /* filas (btn_oneline-icon): ícono en x 8,33 (6,33 elegida), texto en x 79 (77 elegida), en 13 cuadros */
 #MainNavMenuContainer .x360-guide-item { height: calc(48 * var(--u)); margin-left: calc(8.64 * var(--u)); width: calc(388.8 * var(--u)); padding-left: calc(75.84 * var(--u)); }
 #MainNavMenuContainer .x360-guide-item .x360-guide-label { position: relative; top: calc(1.44 * var(--u)); transition: transform .217s linear; }
@@ -112,14 +116,12 @@ html[data-x360-popup] #browserview_target, #QuickAccess-NA { background: transpa
   position: absolute; left: calc(8 * var(--u)); top: calc(4.16 * var(--u)); width: calc(45.2 * var(--u)); height: calc(45.2 * var(--u));
   object-fit: contain; transition: transform .217s linear;
 }
-#MainNavMenuContainer .x360-guide-item[data-focus] :is(.x360-guide-ico, .x360-guide-label) { transform: translateX(calc(-1.92 * var(--u))); }
 /* Personal Settings (XuiButton): texto en (10,93, 3,89) 404x40 (8,93 elegida) */
 #MainNavMenuContainer .x360-guide-text {
   height: calc(45.12 * var(--u)); margin: 0 0 calc(7.68 * var(--u)) calc(8.64 * var(--u)); width: calc(388.8 * var(--u));
   padding: calc(3.73 * var(--u)) 0 calc(3.01 * var(--u)) calc(10.49 * var(--u));
 }
 #MainNavMenuContainer .x360-guide-text .x360-guide-label { transition: transform .217s linear; }
-#MainNavMenuContainer .x360-guide-text[data-focus] .x360-guide-label { transform: translateX(calc(-1.92 * var(--u))); }
 /* banner (btn_gamebanner): Power con su ícono, al medio */
 #MainNavMenuContainer .x360-guide-big { height: calc(90.24 * var(--u)); justify-content: center; gap: calc(10 * var(--u)); }
 #MainNavMenuContainer .x360-guide-big .x360-guide-icon { width: calc(27.84 * var(--u)); height: calc(27.84 * var(--u)); display: flex; }
@@ -480,9 +482,9 @@ html[data-x360-popup] .GamepadDialogOverlay .DialogContent .DialogButton:is(.gpf
 @keyframes x360-mb-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes x360-mb-out { from { --x360-mb-x: 0px; } to { --x360-mb-x: calc(-672 * var(--u)); } }
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) {
-  --u: calc(100vh / 770);
+  --u: calc(var(--x360-vh, 100vh) / 770);
   position: fixed !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; translate: none !important;
-  width: calc(632 * var(--u)) !important; height: 100vh !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
+  width: calc(632 * var(--u)) !important; height: var(--x360-vh, 100vh) !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
   margin: 0 !important; padding: 0 !important; display: block !important; background: none !important; border: 0 !important; border-radius: 0 !important;
   box-shadow: none !important; outline: 0 !important; overflow: visible !important; filter: none !important; backdrop-filter: none !important;
   font-family: "NXE Convection", "Segoe UI", sans-serif !important;
@@ -520,9 +522,9 @@ html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not
   left: calc(-19.2 * var(--u)) !important; top: calc(-19.2 * var(--u)) !important; width: calc(441.6 * var(--u)) !important; height: calc(83.52 * var(--u)) !important;
   background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important; border: 0 !important; opacity: 1 !important; pointer-events: none !important;
 }
-html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .contextMenuItem::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; }
+html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .contextMenuItem::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .contextMenuItem:is(.gpfocus, :focus-visible)::after { opacity: 1 !important; }
-html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .contextMenuItem:is(.gpfocus, :focus-visible) { padding-left: calc(8.57 * var(--u)) !important; color: #0f0f0f !important; }
+html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .contextMenuItem:is(.gpfocus, :focus-visible) { padding-left: calc(10.49 * var(--u)) !important; color: #0f0f0f !important; }
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .ContextMenuSeparator { flex: none !important; height: calc(9.6 * var(--u)) !important; margin: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 /* el título de Steam (escondido) y lo demás que no es botón */
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) > .contextMenuContents > :not(.contextMenuItem, .ContextMenuSeparator) { flex: none !important; }
@@ -553,9 +555,9 @@ html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not
    texto en MessageText (65, 121) 420x289 con el visual edit_Error (20 puntos, #0F0F0F, corrido 5, 1) y los botones
    apilados como los del menú, terminando en 557,4. Las que tienen campos o interruptores quedan como estaban. */
 html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) {
-  --u: calc(100vh / 770);
+  --u: calc(var(--x360-vh, 100vh) / 770);
   position: fixed !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; translate: none !important;
-  width: calc(632 * var(--u)) !important; height: 100vh !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
+  width: calc(632 * var(--u)) !important; height: var(--x360-vh, 100vh) !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
   margin: 0 !important; padding: 0 !important; display: block !important; background: none !important; border: 0 !important; border-radius: 0 !important;
   box-shadow: none !important; outline: 0 !important; overflow: visible !important; filter: none !important; backdrop-filter: none !important;
   font-family: "NXE Convection", "Segoe UI", sans-serif !important;
@@ -604,14 +606,14 @@ html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .D
   background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important;
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; pointer-events: none !important; transform: none !important;
 }
-html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogButton::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; }
+html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogButton::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
 html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogButton:is(.gpfocus, :focus-visible)::after { opacity: 1 !important; }
-html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogButton:is(.gpfocus, :focus-visible) { padding-left: calc(8.57 * var(--u)) !important; }
+html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogButton:is(.gpfocus, :focus-visible) { padding-left: calc(10.49 * var(--u)) !important; }
 /* (2026-12-19) salida animada de los carteles/sub-guías (Power, Exit Steam, menús...): igual que HalfToClosed de la 360 */
 html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb][data-x360-mb-out]:not(#x360-m):not(#x360-n):not(#x360-o) {
-  --u: calc(100vh / 770);
+  --u: calc(var(--x360-vh, 100vh) / 770);
   position: fixed !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important;
-  width: calc(632 * var(--u)) !important; height: 100vh !important; pointer-events: none !important;
+  width: calc(632 * var(--u)) !important; height: var(--x360-vh, 100vh) !important; pointer-events: none !important;
   z-index: 2147483645 !important;
   transform: translate3d(var(--x360-mb-x), 0, 0) !important;
   animation: x360-mb-out .3s cubic-bezier(.42, 0, 1, 1) both !important; will-change: transform;
@@ -684,9 +686,9 @@ html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n)
   left: calc(-19.2 * var(--u)) !important; top: calc(-19.2 * var(--u)) !important; width: calc(441.6 * var(--u)) !important; height: calc(83.52 * var(--u)) !important;
   background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important;
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; pointer-events: none !important; transform: none !important; }
-html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; }
+html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User:is(.gpfocus, :focus-visible, [data-x360-fin])::after { opacity: 1 !important; }
-html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User:is(.gpfocus, :focus-visible, [data-x360-fin]) { padding-left: calc(8.57 * var(--u)) !important; }
+html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User:is(.gpfocus, :focus-visible, [data-x360-fin]) { padding-left: calc(10.49 * var(--u)) !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .UserList .User .Icon {
   position: static !important; flex: none !important; box-sizing: border-box !important; width: calc(36 * var(--u)) !important; height: calc(36 * var(--u)) !important;
   margin: 0 !important; padding: 0 !important; transform: none !important; scale: none !important; border-radius: 0 !important; box-shadow: none !important; outline: 0 !important;
@@ -707,7 +709,7 @@ html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n)
   left: calc(-19.2 * var(--u)) !important; top: calc(-19.2 * var(--u)) !important; width: calc(441.6 * var(--u)) !important; height: calc(83.52 * var(--u)) !important;
   background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important;
   border: 0 !important; box-shadow: none !important; opacity: 1 !important; pointer-events: none !important; transform: none !important; }
-html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; }
+html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field[data-x360-fin]::after { opacity: 1 !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field :is(.FieldLeftColumn, .FieldLabelRow) { padding: 0 !important; margin: 0 !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field .FieldLabel { font-size: calc(20 * var(--u)) !important; line-height: 1.1 !important; color: #0f0f0f !important; text-shadow: none !important;
@@ -810,11 +812,10 @@ html body .BasicContextMenuContainer[data-x360-pick]:not(#x360-m):not(#x360-n):n
 #QuickAccess-Menu .x360-qguide .x360-guide-frames { position: absolute; inset: 0; transition: opacity .217s linear; }
 #QuickAccess-Menu .x360-qguide .x360-guide-pics img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; transition: opacity .217s linear; }
 #QuickAccess-Menu .x360-qguide .x360-guide-pics img:is(.on, [data-k="no"], [data-k="base"]) { opacity: 1; }
-/* Tres filas de la Guía derecha. Centrar el texto y los marcos de la escena juntos. */
-#QuickAccess-Menu .x360-qguide .x360-guide-frames,
-#QuickAccess-Menu .x360-qguide .x360-guide-list { translate:0 calc(48 * var(--u)); }
-#QuickAccess-Menu .x360-qguide .x360-guide-pics img[data-k="no"] { clip-path:inset(27.27% 18.5% 53% 14%); }
-#QuickAccess-Menu .x360-qguide .x360-guide-pics img:not([data-k="no"],[data-k="base"]) { clip-path:inset(26.6% 18.5% 52% 14%); }
+/* Las filas 2 a 4 ya están centradas. Mover la imagen de las filas 1 a 3 también
+   desplazaba su textura 48u sobre la base al aparecer los controles. */
+#QuickAccess-Menu .x360-qguide .x360-guide-pics img[data-k="no"] { clip-path:inset(33.504% 18.5% 46.766% 14%); }
+#QuickAccess-Menu .x360-qguide .x360-guide-pics img:not([data-k="no"],[data-k="base"]) { clip-path:inset(32.834% 18.5% 45.766% 14%); }
 #QuickAccess-Menu[data-x360-qg="content"] .x360-qguide :is(.x360-guide-frames, .x360-guide-list) { opacity: 0; }
 #QuickAccess-Menu .x360-qguide .x360-guide-body { position: absolute; inset: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
 #QuickAccess-Menu .x360-qguide :is(.x360-guide-top, .x360-guide-bottom) { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; display: block; background: none; border: 0; box-shadow: none; }
@@ -835,9 +836,9 @@ html body .BasicContextMenuContainer[data-x360-pick]:not(#x360-m):not(#x360-n):n
   display: flex; align-items: center; justify-content: flex-end; white-space: nowrap;
 }
 #QuickAccess-Menu .x360-qguide .x360-guide-hint i { position: absolute; left: calc(387 * var(--u)); top: calc(0.3 * var(--u)); width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
-/* filas: las 5 con ícono de la Guía (desde y 212,76, 48 de paso), en espejo */
+/* Las tres filas centrales de la Guía, en espejo. */
 #QuickAccess-Menu .x360-qguide .x360-guide-list {
-  position: absolute; left: calc(124.56 * var(--u)); top: calc(212.76 * var(--u)); width: calc(403.2 * var(--u));
+  position: absolute; left: calc(124.56 * var(--u)); top: calc(260.76 * var(--u)); width: calc(403.2 * var(--u));
   display: flex; flex-direction: column; padding: 0; transition: opacity .217s linear;
 }
 #QuickAccess-Menu .x360-qguide .x360-guide-row {
@@ -852,7 +853,6 @@ html body .BasicContextMenuContainer[data-x360-pick]:not(#x360-m):not(#x360-n):n
   position: absolute; left: calc(8 * var(--u)); top: calc(4.16 * var(--u)); width: calc(45.2 * var(--u)); height: calc(45.2 * var(--u));
   object-fit: contain; transition: transform .217s linear;
 }
-#QuickAccess-Menu .x360-qguide .x360-guide-row[data-focus] :is(.x360-guide-ico, .x360-guide-label) { transform: translateX(calc(-1.92 * var(--u))); }
 /* el contenido de Steam mide 300 (TabGroupPanel max-width): que llene el medio de la Guía */
 #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .TabGroupPanel { width: 100% !important; max-width: none !important; }
 /* nombre de la opción arriba, como el título de los carteles de la Guía (Power...) pero en espejo: x 632 - 142,56 - 365,76,
@@ -878,9 +878,9 @@ html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Fie
   width: auto !important; height: auto !important; background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important;
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; pointer-events: none !important; transform: none !important;
 }
-html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton)::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton)::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton):is(.gpfocus, .gpfocuswithin, [data-x360-fin])::after { opacity: 1 !important; }
-html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton):is(.gpfocus, .gpfocuswithin, [data-x360-fin]) { padding-left: calc(8.57 * var(--u)) !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton):is(.gpfocus, .gpfocuswithin, [data-x360-fin]) { padding-left: calc(10.49 * var(--u)) !important; }
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton),
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav :is(.Field, .DialogButton) *:not(.Toggle, .Toggle *) { color: #0f0f0f !important; text-shadow: none !important; background-color: transparent !important; }
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .DialogButton { font-size: calc(24 * var(--u)) !important; font-weight: 400 !important; }
@@ -924,7 +924,7 @@ html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:h
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:has(.FieldLabel) .DialogButton::before,
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:has(.FieldLabel) .DialogButton::after,
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:has(.FieldLabel) .DialogButton svg { display: none !important; }
-html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:has(.FieldLabel) .DialogButton * { padding: 0 !important; margin: 0 !important; text-align: right !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field[data-x360-rot] .DialogButton * { padding: 0 !important; margin: 0 !important; text-align: right !important; }
 /* casilla */
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Toggle {
   flex: none !important; width: calc(37.4 * var(--u)) !important; height: calc(37.4 * var(--u)) !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
@@ -968,7 +968,7 @@ html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:n
 /* Mismas proporciones que arrangeFooter. El PNG ya incluye la transparencia. */
 .x360-guide-hint.x360-guide-off i {
   --hint-size: round(nearest, calc(32 * var(--u)), 1px);
-  position: absolute !important; display: block !important; left: 0 !important; top: calc(.3 * var(--u)) !important;
+  position: absolute !important; display: block !important; left: 0 !important; top: calc(.6 * var(--u)) !important;
   width: var(--hint-size) !important; height: var(--hint-size) !important; box-sizing: border-box; border-radius: 50%;
   background: url("imagenes/360/btn-disabled.png") center / 100% 100% no-repeat !important;
   color: #00000080 !important; text-align: center !important; text-shadow: none !important;
@@ -977,10 +977,11 @@ html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .Field:n
 
 html .x360-guide[data-x360-kb] .x360-guide-hint.x360-guide-off, html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o)[data-x360-kb] .x360-guide-hint.x360-guide-off { display: none !important; }
 
-:is(#MainNavMenuContainer, html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o)) .x360-guide-hint[data-btn="Y"] { left: calc(116 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
-:is(#MainNavMenuContainer, html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o)) .x360-guide-hint[data-btn="X"] { left: calc(100 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
-#QuickAccess-Menu .x360-qguide .x360-guide-hint[data-btn="Y"] { left: calc(176 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
-#QuickAccess-Menu .x360-qguide .x360-guide-hint[data-btn="X"] { left: calc(160 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
+
+:is(#MainNavMenuContainer, html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o)) .x360-guide-hint[data-btn="Y"] { left: calc(116.3 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
+:is(#MainNavMenuContainer, html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o)) .x360-guide-hint[data-btn="X"] { left: calc(102.3 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
+#QuickAccess-Menu .x360-qguide .x360-guide-hint[data-btn="Y"] { left: calc(176.3 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
+#QuickAccess-Menu .x360-qguide .x360-guide-hint[data-btn="X"] { left: calc(162.3 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
 /* título y hora de los carteles */
 html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) > .x360-mb-title, html body .DialogContent[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogHeader {
   left: calc(107 * var(--u)) !important; top: calc(64 * var(--u)) !important; width: calc(290 * var(--u)) !important; height: calc(40 * var(--u)) !important;
@@ -1139,18 +1140,26 @@ html body :is(.BasicContextMenuContainer, .DialogContent)[data-x360-mb]:not(#x36
 .BasicUiRoot:not([data-x360-off]) .VirtualKeyboardContainer [class*="Layout_"] > * { margin-left: calc(8 * var(--u)) !important; margin-right: calc(8 * var(--u)) !important; }
 
 
+/* Steam agrega un separador sobre cada aviso. La Guía solo dibuja el marco de la fila con foco. */
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .SteamNotificationWrapper::before { content: none !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate,
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"] {
   position: relative !important; isolation: isolate !important; overflow: visible !important; box-sizing: border-box !important;
-  width: calc(364.8 * var(--u)) !important; height: calc(69.12 * var(--u)) !important; min-height: 0 !important; margin: calc(19.2 * var(--u)) !important; padding: 0 !important;
+  width: calc(364.8 * var(--u)) !important; min-height: 0 !important; margin: calc(19.2 * var(--u)) !important; padding: 0 !important;
   background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; outline: 0 !important;
 }
-html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"]::before,
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"] { height: calc(69.12 * var(--u)) !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate { height: calc(45.12 * var(--u)) !important; margin-block: calc(9.6 * var(--u)) !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate .Content { margin-left: calc(10.24 * var(--u)) !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate .Icon svg { display: block !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate::after,
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"]::after {
   content: "" !important; display: block !important; position: absolute !important; z-index: -1 !important; inset: calc(-19.2 * var(--u)) !important;
-  background: url("imagenes/360/qg-2line.png") 0 0 / 100% 100% no-repeat !important;
-  border: 0 !important; box-shadow: none !important; pointer-events: none !important;
+  background: url("imagenes/360/qg-2line-on.png") 0 0 / 100% 100% no-repeat !important;
+  border: 0 !important; box-shadow: none !important; pointer-events: none !important; opacity: 0; transition: opacity .217s linear;
 }
-html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"]::after { background-image: url("imagenes/360/qg-2line-on.png") !important; opacity: 0; transition: opacity .217s linear; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate::after { background-image: url("imagenes/360/mb-btn-si.png") !important; }
+html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .PinnedTemplate.gpfocus::after,
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"].gpfocus::after { opacity: 1; }
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications .Focusable[class*="TemplateContainer"] > * {
   position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important;
@@ -1198,7 +1207,7 @@ html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAc
 html #QuickAccess-NA #QuickAccess-Menu[data-x360-qguide] .PanelOuterNav .QuickAccessNotifications [class*="TemplateContainer"] .Content .mJ3Nu2ja1CSqf_qU1GD_b > * > * + * { margin-top: calc(2 * var(--u)) !important; }
 /* Pictures > Share. El panel de la Guía conserva reloj, skin, brillo y controles nativos.
    Las filas de chat contienen botones, así que no deben heredar el tamaño de la lista vertical. */
-#popup_target .BasicUiRoot[data-blade="3"]:has(.FocusedScreenshot) #MainNavMenu-Rest #GamepadUI_Full_Root .BasicContextMenuContainer[data-x360-mb]:has(> .ShareSheet) {
+#popup_target .BasicUiRoot[data-x360-foto][data-x360-visor] #MainNavMenu-Rest #GamepadUI_Full_Root .BasicContextMenuContainer[data-x360-mb][data-x360-share] {
   & > .x360-mb-title:empty { display: flex !important; }
   & > .x360-mb-title:empty::before { content: "Share"; }
   &:lang(es) > .x360-mb-title:empty::before { content: "Compartir"; }
@@ -1294,23 +1303,13 @@ html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) > .contextMenuContents:has(~ .contextMenuContents) { visibility: hidden !important; }
 html body .BasicContextMenuContainer[data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) > .contextMenuContents ~ .contextMenuContents { animation: x360-mb-show .217s linear both !important; }
 
-/* Textura original en mosaico, solapada con el borde para conservar las luces y el relieve.
-   El panel derecho se refleja con scaleX(-1). El metal se pinta debajo de los marcos. */
-:is(.x360-guide,.x360-qguide)[data-skin=""] .x360-guide-pics::before {
- content:""; position:absolute; inset:12.85% 11.7% 20.7% 0; z-index:1; pointer-events:none;
- background:url("imagenes/360/glass.png") left top / calc(128 * var(--u)) auto repeat;
- mask-image:linear-gradient(90deg,black 89%,transparent),linear-gradient(transparent,#000 5%,#000 95%,transparent);
- mask-composite:intersect;
-}
-:is(.x360-guide,.x360-qguide)[data-skin=""] .x360-guide-frames {position:absolute;inset:0;z-index:2;}
-
 /* ── Library Filters (.CompatFilterDialog) como cartel de la Guía de la 360 (2026-12-20) ──
    Mismo panel guia-x-base.png (respeta la Guide Skin elegida), título + reloj arriba, lista desplazable en el medio
    con filas mb-btn-no/si, radios sys-radio-* y casillas sys-check-*, y Back / Select abajo. */
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) {
-  --u: calc(100vh / 770);
+  --u: calc(var(--x360-vh, 100vh) / 770);
   position: fixed !important; left: 0 !important; top: 0 !important; right: auto !important; bottom: auto !important; translate: none !important;
-  width: calc(632 * var(--u)) !important; height: 100vh !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
+  width: calc(632 * var(--u)) !important; height: var(--x360-vh, 100vh) !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important;
   margin: 0 !important; padding: 0 !important; display: block !important; background: none !important; border: 0 !important; border-radius: 0 !important;
   box-shadow: none !important; outline: 0 !important; overflow: visible !important; filter: none !important; backdrop-filter: none !important;
   font-family: "NXE Convection", "Segoe UI", sans-serif !important;
@@ -1358,8 +1357,8 @@ html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#
   position: absolute; display: block; width: calc(420 * var(--u)); height: calc(40 * var(--u));
   font-size: calc(26.1 * var(--u)); font-weight: 400; text-shadow: none; color: #fff !important;
 }
-html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="Y"] { left: calc(116 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
-html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="X"] { left: calc(100 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
+html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="Y"] { left: calc(116.3 * var(--u)) !important; top: calc(621 * var(--u)) !important; }
+html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="X"] { left: calc(102.3 * var(--u)) !important; top: calc(650 * var(--u)) !important; }
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="B"] { left: calc(76 * var(--u)); top: calc(621 * var(--u)); }
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint[data-btn="A"] { left: calc(90 * var(--u)); top: calc(650 * var(--u)); }
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .x360-guide-hint span {
@@ -1533,7 +1532,7 @@ html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .CompatFilterDialogIcons > svg:nth-child(4) { --filter-icon:url("imagenes/360/ico_32x_No.png"); }
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .FilterBucket .DropDownControlButton > div > svg {
   width:calc(13 * var(--u)) !important; height:calc(13 * var(--u)) !important; flex:none !important;
-  background:url("imagenes/360/Arrow_Down.png") center/contain no-repeat !important;
+  background:url("imagenes/360/Arrow_Down.svg") center/contain no-repeat !important;
 }
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .Buttons .DialogButton svg {
   width:calc(20 * var(--u)) !important; height:calc(20 * var(--u)) !important; vertical-align:middle !important;
@@ -1567,3 +1566,215 @@ html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .CompatFilterOptions .CompatFilterDialogRow > .RadioButton {margin:0 !important;flex:none !important;}
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .FilterBucketBoxes > .Row {overflow:visible !important;}
 html body .CompatFilterDialog[data-x360-mb][data-x360-filter]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogToggle_Label {flex:1 1 auto !important;width:auto !important;min-width:0 !important;max-width:none !important;white-space:normal !important;overflow:visible !important;}
+
+/* ── La Guía adentro de un juego (2026-12-25, blades.js "La Guía adentro de un juego") ──
+   data-x360-juego en las dos ventanas de Steam sobre el juego; data-x360-guia mientras hay Guía o cartel. */
+html[data-x360-guia] :is(#header, #Footer) { opacity: 0 !important; pointer-events: none !important; }
+/* la sombra sobre el juego: una sola para la Guía y los carteles (blades.js juegoCarteles), en vez de las dos de Steam sumadas */
+html[data-x360-juego] body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: #000; opacity: 0; transition: opacity .3s linear; pointer-events: none; }
+html[data-x360-velo] body::before { opacity: .7; }
+html[data-x360-juego]:not([data-x360-pag]) :is(.BackgroundGlass, .ModalOverlayBackground):not(#x360-m) { background: none !important; backdrop-filter: none !important; }
+html[data-x360-juego] [data-x360-jhome] { display: none !important; }
+/* Y prendida (Resume Game, en Big Picture con un juego abierto), en el lugar del Y apagado y con el texto a su derecha */
+#MainNavMenuContainer .x360-guide-hint[data-btn="Y"]:not(.x360-guide-off) { pointer-events: auto; cursor: pointer; width: calc(230 * var(--u)) !important; }
+#MainNavMenuContainer .x360-guide-hint[data-btn="Y"]:not(.x360-guide-off) :is(i, .x360-guide-key) { left: calc(-0.3 * var(--u)); }
+#MainNavMenuContainer .x360-guide-hint[data-btn="Y"]:not(.x360-guide-off) i { background: var(--nxe-Y) center / contain no-repeat; }
+#MainNavMenuContainer .x360-guide-hint[data-btn="Y"]:not(.x360-guide-off) span { left: calc(38 * var(--u)); width: auto; justify-content: flex-start; }
+/* al volver de las opciones del juego, la Guía espera a que salga el cartel */
+#MainNavMenuContainer[data-x360-jvuelta] .Menu[data-x360-guide][data-x360-open] > .x360-guide { transition-delay: .3s; }
+#MainNavMenuContainer[data-x360-jvuelta] .Menu[data-x360-guide][data-x360-open] > .x360-guide :is(.x360-guide-list, .x360-guide-frames, .x360-guide-top, .x360-guide-bottom, .x360-guide-ring) { transition-delay: .8s; }
+/* opciones del juego (Resume, Exit game...): mismo cartel que Power (medidas de .BasicContextMenuContainer[data-x360-mb]) */
+#MainNavMenuContainer > [data-x360-jsub]:not(#x360-m):not(#x360-n) {
+  --u: calc(var(--x360-vh, 100vh) / 770);
+  position: fixed !important; inset: 0 auto auto 0 !important; width: calc(632 * var(--u)) !important; height: var(--x360-vh, 100vh) !important; max-width: none !important;
+  margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important;
+  clip-path: none !important; filter: none !important; backdrop-filter: none !important; opacity: 1 !important; z-index: 60 !important;
+  font-family: "NXE Convection", "Segoe UI", sans-serif !important; pointer-events: none;
+  transform: translate3d(calc(-672 * var(--u)), 0, 0) !important; transition: transform .3s cubic-bezier(.42, 0, 1, 1) !important; will-change: transform;
+}
+#MainNavMenuContainer > [data-x360-jsub][data-x360-jnuevo]:not(#x360-m):not(#x360-n) { transition: none !important; }
+#MainNavMenuContainer[data-x360-jfoco] > [data-x360-jsub]:not(#x360-m):not(#x360-n) {
+  pointer-events: auto; transform: translate3d(0, 0, 0) !important; transition: transform .483s cubic-bezier(0, 0, .58, 1) .3s !important;
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jpath] {
+  position: static !important; display: block !important; opacity: 1 !important; visibility: visible !important; width: auto !important; height: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; transform: none !important; clip-path: none !important;
+  mask: none !important; filter: none !important; backdrop-filter: none !important; animation: none !important; transition: none !important;
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jpath]::before, [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jpath]::after { display: none !important; }
+[data-x360-jsub] [data-x360-jno] { display: none !important; }
+[data-x360-jsub] > .x360-jdeco { position: absolute; inset: 0; pointer-events: none; }
+.x360-jdeco * { font-family: "NXE Convection", "Segoe UI", sans-serif !important; font-weight: 400 !important; text-shadow: none !important; }
+.x360-jdeco > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; }
+.x360-jdeco > :is(.x360-jtitle, .x360-jclock) { position: absolute; top: calc(56 * var(--u)); height: calc(40 * var(--u)); line-height: calc(40 * var(--u)); color: #fff !important; white-space: nowrap; }
+.x360-jdeco > .x360-jtitle { left: calc(107 * var(--u)); width: calc(290 * var(--u)); font-size: calc(29 * var(--u)); overflow: hidden; text-overflow: ellipsis; }
+.x360-jdeco > .x360-jclock { left: calc(338 * var(--u)); width: calc(170 * var(--u)); font-size: calc(26.1 * var(--u)); text-align: right; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] {
+  position: absolute !important; z-index: 1 !important; left: calc(104.24 * var(--u)) !important; top: calc(102 * var(--u)) !important; right: auto !important; bottom: auto !important; /* 102 a 607u = la parte clara de la chapa: las opciones van al medio */
+  width: calc(403.2 * var(--u)) !important; height: calc(505 * var(--u)) !important; max-height: none !important; min-width: 0 !important; margin: 0 !important;
+  padding: calc(20 * var(--u)) calc(20 * var(--u)) !important; left: calc(84.24 * var(--u)) !important; width: calc(443.2 * var(--u)) !important; box-sizing: border-box !important;
+  display: flex !important; flex-direction: column !important; justify-content: safe center !important; gap: 0 !important;
+  overflow: hidden auto !important; background: none !important; border: 0 !important; box-shadow: none !important; mask: none !important; transform: none !important;
+}
+#MainNavMenuContainer > [data-x360-jsub] :is([data-x360-jlist], .x360-jdeco > :not(img)) { opacity: 0; transition: none; }
+#MainNavMenuContainer[data-x360-jfoco] > [data-x360-jsub] :is([data-x360-jlist], .x360-jdeco > :not(img)) { opacity: 1; transition: opacity .217s linear .8s; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > * {
+  flex: none !important; box-sizing: border-box !important; position: relative !important; isolation: isolate !important; overflow: visible !important;
+  width: 100% !important; max-width: none !important; height: calc(45.12 * var(--u)) !important; min-height: 0 !important; margin: 0 0 calc(-1.92 * var(--u)) !important;
+  padding: 0 0 0 calc(10.49 * var(--u)) !important; display: flex !important; align-items: center !important; transform: none !important;
+  background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: 0 !important;
+  color: #0f0f0f !important; font: 400 calc(27.84 * var(--u)) / 1 "NXE Convection", "Segoe UI", sans-serif !important; text-shadow: none !important; white-space: nowrap !important;
+  transition: none !important;
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > :last-child { margin-bottom: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > * * { color: inherit !important; font: inherit !important; text-shadow: none !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > ::before, [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > ::after {
+  content: "" !important; display: block !important; position: absolute !important; inset: auto !important; z-index: -1 !important;
+  left: calc(-19.2 * var(--u)) !important; top: calc(-19.2 * var(--u)) !important; width: calc(441.6 * var(--u)) !important; height: calc(83.52 * var(--u)) !important;
+  background: url("imagenes/360/mb-btn-no.png") 0 0 / 100% 100% no-repeat !important; border: 0 !important; opacity: 1 !important; pointer-events: none !important;
+}
+/* will-change (en todas las listas con este brillo): sin eso, al terminar de apagarse, Chrome junta las capas y reescribe todas las
+   palabras corridas 1 px; se ve como que vibran (medido cuadro por cuadro 2026-12-25) */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > ::after { background-image: url("imagenes/360/mb-btn-si.png") !important; opacity: 0 !important; transition: opacity .217s linear !important; will-change: opacity !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jlist] > .gpfocus::after { opacity: 1 !important; }
+.x360-jdeco[data-x360-kb] .x360-guide-off, .x360-jdeco[data-x360-kb] .x360-guide-hint i { display: none !important; }
+.x360-jdeco[data-x360-kb] .x360-guide-key {
+  position: absolute; left: calc(387 * var(--u)); top: calc(16.3 * var(--u)); transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 26px; min-width: 26px; padding: 0 7px;
+  background: #fff; color: #23262e !important; border-radius: 3px; font-size: 14px; font-weight: 800 !important; line-height: 1; box-shadow: 0 1px 3px #0006;
+}
+
+/* las teclas (Esc, Enter, Y) del tamaño de la Guía: en un juego en ventana chica tapaban el texto */
+html[data-x360-juego] :is(.x360-guide, .x360-jdeco)[data-x360-kb] .x360-guide-key {
+  height: max(15px, calc(18.5 * var(--u))); min-width: max(15px, calc(18.5 * var(--u))); padding: 0 calc(5 * var(--u)); font-size: max(9px, calc(10 * var(--u)));
+}
+
+/* ── Hoja ancha de la Guía: Guides, Notes y Game Recording (blades.js juegoHoja) ──
+   La chapa es guia-x-base.png a la derecha y su parte lisa (512u) repetida a la izquierda, una vez en espejo para que no se note la unión. */
+[data-x360-jsub] > .x360-jdeco { transition: transform .3s cubic-bezier(.42, 0, 1, 1) !important; }
+/* primero la chapa y recién quieta el texto, como la Guía (la lista entraba antes que la chapa, 2026-12-25) */
+#MainNavMenuContainer[data-x360-jhojaon] > [data-x360-jsub] :is([data-x360-jlist], .x360-jdeco > :not(img)) { opacity: 0; transition: none; pointer-events: none !important; }
+.x360-jhoja > :is(.x360-jtitle, .x360-jmarco) { opacity: 0; transition: opacity 0s linear .3s; }
+[data-x360-jhojaon] > [data-x360-jsub] > .x360-jhoja > :is(.x360-jtitle, .x360-jmarco) { opacity: 1; transition: opacity .217s linear .8s; }
+[data-x360-jhojaon] > [data-x360-jsub] > .x360-jdeco {
+  transform: translate3d(calc(-672 * var(--u)), 0, 0) !important; pointer-events: none !important;
+}
+[data-x360-jsub] > .x360-jhoja {
+  position: absolute; left: 0; top: 0; width: 100vw; height: var(--x360-vh, 100vh); pointer-events: none; overflow: hidden;
+  transform: translate3d(-104vw, 0, 0); transition: transform .3s cubic-bezier(.42, 0, 1, 1);
+}
+[data-x360-jhojaon] > [data-x360-jsub] > .x360-jhoja { transform: translate3d(0, 0, 0); transition: transform .483s cubic-bezier(0, 0, .58, 1) .3s; }
+[data-x360-jfoco]:not([data-x360-jhojaon]) > [data-x360-jsub] > .x360-jdeco { transition: transform .483s cubic-bezier(0, 0, .58, 1) .3s !important; }
+.x360-jhoja * { font-family: "NXE Convection", "Segoe UI", sans-serif !important; font-weight: 400 !important; text-shadow: none !important; }
+.x360-jchapa { position: absolute; top: 0; height: 100%; overflow: hidden; }
+.x360-jchapa img { position: absolute; left: 0; top: 0; width: calc(632 * var(--u)); height: 100%; max-width: none; }
+.x360-jchapa[data-k="a"] { right: calc(-14 * var(--u)); width: calc(632 * var(--u)); }
+.x360-jchapa[data-k="b"] { right: calc(617.5 * var(--u)); width: calc(512 * var(--u)); transform: scaleX(-1); }
+.x360-jchapa[data-k="c"] { right: calc(1129 * var(--u)); width: calc(512 * var(--u)); }
+.x360-jhoja > .x360-jtitle {
+  position: absolute; left: calc(107 * var(--u)); top: calc(56 * var(--u)); height: calc(40 * var(--u)); line-height: calc(40 * var(--u));
+  color: #fff !important; white-space: nowrap; font-size: calc(29 * var(--u));
+}
+.x360-jmarco { position: absolute; right: calc(-14 * var(--u)); top: 0; width: calc(632 * var(--u)); height: 100%; }
+
+.x360-jmarco[data-k="izq"] { left: 0; right: auto; }
+.x360-jmarco > .x360-jclock {
+  position: absolute; left: calc(338 * var(--u)); top: calc(56 * var(--u)); width: calc(150 * var(--u)); height: calc(40 * var(--u)); line-height: calc(40 * var(--u));
+  color: #fff !important; font-size: calc(26.1 * var(--u)); text-align: right; white-space: nowrap;
+}
+.x360-jhoja[data-x360-kb] .x360-guide-hint i { display: none !important; }
+[data-x360-jsub] [data-x360-jcol] { display: none !important; }
+[data-x360-jhojaon] > [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] {
+  display: block !important; position: absolute !important; z-index: 2 !important; box-sizing: border-box !important; pointer-events: auto;
+  left: calc(97 * var(--u) - 16px * var(--x360-jz, 1)) !important; top: calc(102 * var(--u)) !important; right: auto !important; bottom: auto !important;
+  width: calc(100vw - 217 * var(--u) + 32px * var(--x360-jz, 1)) !important; height: calc(505 * var(--u)) !important; min-width: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; transform: none !important; overflow: hidden !important;
+  animation: x360-jcol .217s linear .8s both !important;
+}
+@keyframes x360-jcol { from { opacity: 0; } to { opacity: 1; } }
+/* unión de la chapa: la primera columna de la imagen es transparente */
+.x360-jchapa img { left: calc(-3 * var(--u)); }
+.x360-jchapa[data-k="a"] { width: calc(629 * var(--u)); }
+.x360-jchapa[data-k="b"] { right: calc(614 * var(--u)); }
+.x360-jchapa[data-k="c"] { right: calc(1125 * var(--u)); }
+/* el punto azul de Steam en la opción abierta */
+[data-x360-jlist] > [role="button"] > div { display: none !important; }
+/* contenido de Steam con los colores de la Guía: letra oscura, sin cajas negras */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] :not(img, video, canvas, svg, svg *) {
+  color: #1b1b19 !important; background-color: transparent !important; background-image: none !important; text-shadow: none !important; box-shadow: none !important;
+  border-color: #0000004d !important; border-radius: 0 !important; font-family: "NXE Convection", "Segoe UI", sans-serif !important; caret-color: #1b1b19;
+}
+[data-x360-jcol] :is(svg, svg *) { color: #2e2f2c !important; }
+[data-x360-jcol] a { text-decoration: underline; }
+[data-x360-jcol] ::placeholder { color: #1b1b1999 !important; }
+/* sin el aro de foco de Steam (un recuadro aparte): lo elegido ya se ve con la pieza de la 360 */
+[data-x360-jsub] [data-x360-jcol] * { outline: 0 !important; }
+
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] :is(button, input, textarea, .Focusable, [role="button"]) {
+  border-width: 0 !important; border-style: solid !important; transform: none !important; scale: none !important; filter: none !important; /* sin "border:" entero: borra border-image */
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] :is(button, input, textarea) {
+  background: none !important; box-shadow: none !important; border-radius: 0 !important;
+  border-image: url("imagenes/360/guia-btn.png") 48 fill / 18.5px / 9.25px stretch !important;
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] button.gpfocus { border-image-source: url("imagenes/360/guia-btn-si.png") !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:not(button, input, textarea, .ProseMirror, :has(.Focusable, button, .ProseMirror, img)),
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> div > div > img):not(:has(button, [src*="inputglyphs"])) {
+  border-image: url("imagenes/360/mb-btn-no.png") 46 fill / 17px / 14.8px stretch !important;
+}
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> div > div > img):not(:has(button, [src*="inputglyphs"])) { margin: 0 0 -9px !important; } /* 8px de Steam + 1: comparten la raya, como las opciones */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable.gpfocus:not(button, .ProseMirror, :has(button, .ProseMirror)) { border-image: url("imagenes/360/mb-btn-si.png") 46 fill / 17px / 14.8px stretch !important; }
+/* sin rayas: lo de adentro de una tarjeta o del encabezado de una guía, y el texto de la guía */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] :is(.Focusable:has(> div > div > img):not(:has(button)), .Focusable:has(> img)) .Focusable:not(button),
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> img) ~ .Focusable:not(:has(button)),
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> img) ~ .Focusable .Focusable:not(button) { border-image: none !important; }
+/* lugar para las curvas verdes en los bordes que recortan */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> .Focusable > img) { padding: 9px 16px 0 !important; margin: 0 -8px 0 -16px !important; box-sizing: border-box !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .PageListColumn { padding-bottom: 9px !important; box-sizing: border-box !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .PageListColumn ~ div > .DialogContent { padding: 9px 9px 9px 16px !important; box-sizing: border-box !important; }
+/* Símbolos: los de la 360 (los plateados con brillo eran del comienzo del tema) */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg { filter: none !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg :is(path, circle, rect, polygon, ellipse):not([fill="none"]) { fill: #1b1b19 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path:is([d^="M18 3L22.77"], [d^="M33.77 14.46L22.77"])) { background: url("imagenes/360/ico_32x_RepStar.png") center / contain no-repeat !important; width: 19px !important; height: 19px !important; margin: -2px -1px !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path[d^="M33.77 14.46L22.77"]) { opacity: .35; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path[d^="M13.1279 16.06"]) { background: url("imagenes/360/preferred.png") center / contain no-repeat !important; width: 26px !important; height: 26px !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path[d^="M13 4.05005"]) { background: url("imagenes/360/avoided.png") center / contain no-repeat !important; width: 26px !important; height: 26px !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path:is([d^="M18 3L22.77"], [d^="M33.77 14.46L22.77"], [d^="M13.1279 16.06"], [d^="M13 4.05005"])) > path { visibility: hidden !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] button:has(> svg > path:is([d^="M13.1279 16.06"], [d^="M13 4.05005"])) { display: flex !important; align-items: center !important; justify-content: center !important; padding: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> button > svg > path[d^="M13.1279 16.06"]) { gap: 6px !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> button > svg > path[d^="M13.1279 16.06"]) > button { margin: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable:has(> button > svg > path[d^="M13.1279 16.06"]) > button:last-child { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+/* el voto puesto (Steam le agrega una segunda clase al dibujo): anaranjado, como los íconos resaltados de la 360 */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] button svg[class*=" "]:has(> path:is([d^="M13.1279 16.06"], [d^="M13 4.05005"])) { filter: sepia(1) saturate(7) hue-rotate(-12deg) !important; }
+/* New Note y Start / Stop Recording: con palabras, como los botones de la 360 */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] button[data-x360-txt] svg, [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] svg:has(> path[d^="M35 3H1V33H35V3Z"]) { display: none !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] button[data-x360-txt]::after { content: attr(data-x360-txt) !important; display: block !important; position: static !important; background: none !important; font-size: 18px; line-height: 1; }
+/* atajos: el botón Guide de la 360 y la cruceta oscura, en vez de la bola de Steam y la cruceta plateada */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] img[src*="_button_logo"] { content: url("imagenes/360/xenonLogo.png") !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] img[src*="_dpad"] { filter: brightness(0) opacity(.8) !important; }
+/* justo el alto de la hoja (Steam lo mide contra la ventana y quedaba cortado abajo) y la letra más grande en pantalla completa */
+[data-x360-jhojaon] > [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] > * { height: 100% !important; max-height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box !important; zoom: var(--x360-jz, 1); }
+[data-x360-jhojaon] > [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] > * > * { height: 100% !important; max-height: 100% !important; min-height: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .Focusable { border-color: transparent !important; }
+/* el cuadro donde se escribe la nota: el borde en la caja que se ve entera, no en el texto */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div:has(> .ProseMirror) { background: none !important; box-shadow: none !important; border: 0 solid transparent !important; border-image: url("imagenes/360/guia-btn.png") 48 fill / 18.5px / 8px stretch !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .ProseMirror { background: none !important; box-shadow: none !important; min-height: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div:has(> div > div > .ProseMirror) { display: flex !important; flex-direction: column !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div:has(> div > .ProseMirror) { flex: 1 1 0 !important; min-height: 0 !important; height: auto !important; max-height: 100% !important; margin-bottom: 0 !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div:has(> .ProseMirror) { height: 100% !important; max-height: 100% !important; }
+
+[data-x360-jhojaon] > [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] > * > * > * > * { padding: calc(6 * var(--u) / var(--x360-jz, 1)) 16px !important; box-sizing: border-box !important; }
+[data-x360-jhojaon] > [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] > * > * > * { scroll-padding: 0 !important; } /* la que se desplaza: Steam reserva 200px arriba y la guía elegida quedaba medio tapada */
+/* el recuadro de escribir elegido o escribiendo: brilla como los botones */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .DialogContent_InnerWidth:has(.ProseMirror) { overflow: visible !important; }
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div.gpfocus:has(> .ProseMirror), [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] div:has(> .ProseMirror-focused) { border-image-source: url("imagenes/360/guia-btn-si.png") !important; }
+/* al bajar por la lista, la curva verde de abajo también queda a la vista */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] :is(button, .Focusable) { scroll-margin: 12px 0 !important; }
+/* con el teclado la ventana de la Guía es más baja: todo sigue midiendo como con la ventana entera (--x360-vh) */
+html[data-x360-vk] body > div:has([data-x360-jsub]) { height: var(--x360-vh) !important; max-height: none !important; bottom: auto !important; }
+/* con el teclado en pantalla (blades.js juegoTeclado): el recuadro termina arriba del teclado, así siempre se ve lo que se escribe */
+[data-x360-vk] [data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .PageListColumn ~ div { align-self: flex-start !important; height: calc((var(--x360-vh, 100vh) - var(--x360-vk) - 120 * var(--u)) / var(--x360-jz, 1)) !important; min-height: 0 !important; }
+/* letra de los botones grises, centrada en la bola (blades.js letraGris) */
+.x360-guide-hint.x360-guide-off i[data-x360-letra] { color: transparent !important; background: var(--x360-letra) center / 100% 100% no-repeat, url("imagenes/360/btn-disabled.png") center / 100% 100% no-repeat !important; }
+/* lugar para la curva verde de la primera fila (la lista de notas la cortaba) */
+[data-x360-jsub]:not(#x360-m):not(#x360-n) [data-x360-jcol] .PageListColumn > .Focusable { padding-top: 9px !important; box-sizing: border-box !important; }

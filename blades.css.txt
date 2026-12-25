@@ -1043,6 +1043,7 @@
   text-shadow: none; /* la 360: bola y letra negra, las dos al 50 % (la imagen ya viene al 50 %) */
 }
 
+#x360-hints .x360-hint[data-x360-letra] { color: transparent; background: var(--x360-letra) center / 100% 100% no-repeat, url("imagenes/360/btn-disabled.png") center / 100% 100% no-repeat; }
 /* Cambio de blade: el panel viejo se va achicando hacia un costado mientras entra el nuevo (blades.js) */
 #x360-blades > .x360-wipe { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 #x360-blades > .x360-wipe > .x360-wipe-move { position: absolute; top: 0; bottom: 0; will-change: transform; }
@@ -1477,19 +1478,20 @@
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn .FieldIcon > svg.TopAlignedIcon { vertical-align: middle !important; }
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn :is(.KeyboardThemeButtons, .KeyboardThemeButtons > :first-child) { align-items: center !important; }
 
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .ControllerName { translate: 0 calc(-16 * var(--u)); }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) svg.ControllerOutline { color: #fff !important; filter: drop-shadow(0 calc(3 * var(--u)) calc(6 * var(--u)) #00000066) !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) svg.ControllerOutline :is(path, rect, ellipse, circle)[fill="currentColor"] { fill: #fff !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row { background: none !important; box-shadow: none !important; margin-top: calc(18 * var(--u)) !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field {
+
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .ControllerName { translate: 0 calc(-16 * var(--u)); }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) svg.ControllerOutline { color: #fff !important; filter: drop-shadow(0 calc(3 * var(--u)) calc(6 * var(--u)) #00000066) !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) svg.ControllerOutline :is(path, rect, ellipse, circle)[fill="currentColor"] { fill: #fff !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row { background: none !important; box-shadow: none !important; margin-top: calc(18 * var(--u)) !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field {
   background: none !important; box-shadow: none !important; align-items: center !important;
   border-image: url("imagenes/360/sys-row.png") 90 fill / calc(30 * var(--u)) / calc(12 * var(--u)) stretch !important;
   min-height: calc(53 * var(--u)) !important; padding: calc(8 * var(--u)) calc(14 * var(--u)) !important; margin-bottom: calc(-2 * var(--u)) !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field:is(.gpfocus, .gpfocuswithin) { border-image-source: url("imagenes/360/sys-row-on.png") !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field::before,
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field::after { display: none !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field > * { align-self: center !important; }
-.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage:has(> .Container > svg.ControllerOutline) .Row .Field > * * {
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field:is(.gpfocus, .gpfocuswithin) { border-image-source: url("imagenes/360/sys-row-on.png") !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field::before,
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field::after { display: none !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field > * { align-self: center !important; }
+.BasicUiRoot:not([data-x360-off]) #Main .GamepadPage[data-x360-mandos][data-x360-mandos]:not(br) .Row .Field > * * {
   padding: 0 !important; margin: 0 !important; min-height: 0 !important; height: auto !important; line-height: 1.2 !important;
   color: #0f0f0fe6 !important; text-shadow: calc(1 * var(--u)) calc(1 * var(--u)) 0 #ebebeb5a !important; font-size: calc(24 * var(--u)) !important; }
 /* interruptor de Steam = casilla de XuiCheckbox (35x35 en (3,1; 6,07) de una imagen de 68x72 unidades) */
@@ -1846,7 +1848,8 @@ html[data-x360-swirl] #x360-blades > .x360-blade-background { animation: x360-bg
   font:400 calc(21 * var(--u)) / 1.15 var(--x360-font) !important; color:#171916 !important; caret-color:#171916 !important;
 }
 #Main .x360-friends .xf-input input::placeholder { font-style:normal !important; color:#383935 !important; opacity:.84 !important; }
-#Main .x360-friends .xf-input:is(:focus-within,:has(.gpfocus)) input { border-image:var(--x360-btn-on) !important; }
+/* sin :has(.gpfocus): con eso, cada movida del foco en CUALQUIER pantalla recalculaba todo (55 ms; 2026-12-25) */
+#Main .x360-friends .xf-input:is(:focus-within,.gpfocus,.gpfocuswithin) input { border-image:var(--x360-btn-on) !important; }
 .x360-friends .xf-send { flex: none; display: flex; align-items: center; padding: 0 calc(18 * var(--u)); border-radius: calc(25 * var(--u));
   font-size: calc(21 * var(--u)); cursor: pointer; color: #0f0f0fe6 !important;
   
@@ -1904,7 +1907,8 @@ html[data-x360-swirl] #x360-blades > .x360-blade-background { animation: x360-bg
 /* #Main recorta justo en el margen de la pantalla sin blades: en la lista (y en Friends) la franja de pestañas tiene que
    llegar al borde. SOLO a los costados: antes era overflow-clip-margin (para todos lados) y la grilla de Steam asomaba por
    abajo, .BasicUiRoot quedaba con scroll y al bajar por los juegos todo subía 19px con una barra negra abajo. */
-.BasicUiRoot:not([data-x360-off]):is([data-x360-gamelib], :has(.x360-friends)) #Main { overflow-x: visible !important; overflow-y: clip !important; overflow-clip-margin: 0px !important; }
+/* las marcas -friends y -visor las pone raizMarcas() (blades.js): un :has() en .BasicUiRoot recalcula TODA la pantalla ante cualquier cambio */
+.BasicUiRoot:not([data-x360-off]):is([data-x360-gamelib], [data-x360-friends]) #Main { overflow-x: visible !important; overflow-y: clip !important; overflow-clip-margin: 0px !important; }
 
 /* ── Animaciones medidas del video de la 360 (Sequence 01_2.mp4, 30 cuadros/s; 2026-11-29). Van al final: mandan sobre
    los tiempos de más arriba. ── */
@@ -2453,11 +2457,14 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
 
 
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-bands {
-  --notch: #cdcdcd3e;
+  /* Fuera de las curvas, igualar el borde de .x360-haze. Arriba se suma la sombra
+     #0f0f0f0f del panel sobre #d2d2d24b para que no se vea el corte horizontal. */
+  --notch: #d2d2d24b;
+  --notch-top: #b0b0b056;
   background:
-    radial-gradient(var(--band-corner) var(--band-rise) at 100% 0, #0000 calc(100% - 1px), var(--notch) 100%) left 0 top calc(92 * var(--u) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat,
+    radial-gradient(var(--band-corner) var(--band-rise) at 100% 0, #0000 calc(100% - 1px), var(--notch-top) 100%) left 0 top calc(92 * var(--u) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat,
     radial-gradient(var(--band-corner) var(--band-rise) at 100% 100%, #0000 calc(100% - 1px), var(--notch) 100%) left 0 bottom calc(var(--x360-foot) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat,
-    radial-gradient(var(--band-corner) var(--band-rise) at 0 0, #0000 calc(100% - 1px), var(--notch) 100%) right var(--sys-top-inset, 0px) top calc(92 * var(--u) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat,
+    radial-gradient(var(--band-corner) var(--band-rise) at 0 0, #0000 calc(100% - 1px), var(--notch-top) 100%) right var(--sys-top-inset, 0px) top calc(92 * var(--u) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat,
     radial-gradient(var(--band-corner) var(--band-rise) at 0 100%, #0000 calc(100% - 1px), var(--notch) 100%) right var(--sys-foot-inset, 0px) bottom calc(var(--x360-foot) - var(--band-rise)) / var(--band-corner) var(--band-rise) no-repeat; }
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade]:is([data-x360-detail], [data-x360-l2], [data-x360-l2run], [data-x360-l3], [data-x360-full], [data-x360-swap]) #x360-blades .x360-bands { background: none; }
 /* Main_Panel (el blanco del medio, content_panel de la skin 1888) en CSS y no en el dibujo del fondo: así su borde coincide
@@ -2472,11 +2479,11 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-band-travel i::before {
   content: ''; position: absolute; width: var(--band-corner); height: var(--band-rise); pointer-events: none; }
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-band-travel .bt-tl::before {
-  left: 0; bottom: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 100% 0, #0000 calc(100% - 1px), var(--notch) 100%); }
+  left: 0; bottom: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 100% 0, #0000 calc(100% - 1px), var(--notch-top) 100%); }
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-band-travel .bt-bl::before {
   left: 0; top: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 100% 100%, #0000 calc(100% - 1px), var(--notch) 100%); }
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-band-travel .bt-tr::before {
-  right: 0; bottom: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 0 0, #0000 calc(100% - 1px), var(--notch) 100%); }
+  right: 0; bottom: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 0 0, #0000 calc(100% - 1px), var(--notch-top) 100%); }
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-band-travel .bt-br::before {
   right: 0; top: 0; background: radial-gradient(var(--band-corner) var(--band-rise) at 0 100%, #0000 calc(100% - 1px), var(--notch) 100%); }
 /* XUI 6717, white_shine_panel. Misma luz para las barras fijas y las
@@ -2822,7 +2829,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
 
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListColumn { padding-right: 0 !important; }
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem:not(.Active) { margin-right: calc(14 * var(--u)) !important; box-shadow: none !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem:is(:has(+ .Active), :has(+ .Separator + .Active))::before {
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem[data-x360-prev][data-x360-prev]::before {
   content: '' !important; position: absolute !important; z-index: 2 !important; pointer-events: none !important; box-sizing: border-box !important;
   left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; height: calc(6000 * var(--u)) !important;
   border: 0 solid #1d0a2e78 !important; border-right: calc(1.6 * var(--u)) solid #1d0a2ebf !important; border-bottom-width: calc(3 * var(--u)) !important;
@@ -2888,7 +2895,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
               var(--outgoing-jewel) center / 100% 100% no-repeat;
 }
 
-.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem.PagedSettingsDialog_PageListItem:is(.Active, :has(+ .Active), :has(+ .Separator + .Active), .Active + *, .Active + .Separator + *) {
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem.PagedSettingsDialog_PageListItem:is(.Active, [data-x360-prev], .Active + *, .Active + .Separator + *) {
   border-image-outset: calc(12 * var(--u)) 0 calc(12 * var(--u)) calc(12 * var(--u)) !important; }
 /* System · btn_1line_icon (dashuisk_skin, 6717). El brillo y la sombra originales
    van una sola vez en ::after. La línea de 3u se funde con el separador a la
@@ -2984,7 +2991,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
    el aro de la 360 (guide.css "radios") y los textos de la 360 (nombre 26,1u, explicación 18,9u, oscuros) */
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] {
   position: relative !important; display: flex !important; align-items: center !important; gap: calc(8 * var(--u)) !important;
-  margin: 0 0 calc(-2 * var(--u)) !important; padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) !important;
+  margin: 0 0 calc(-2 * var(--u) - 8px) !important; /* 8px = el espacio que pone Steam: así comparten la raya */ padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) !important;
   background: none !important; box-shadow: none !important; outline: 0 !important; border-radius: 0 !important;
   border-style: solid !important; border-width: 0 !important; border-color: transparent !important;
   border-image: url("imagenes/360/sys-row.png") 90 fill / calc(30 * var(--u)) / calc(12 * var(--u)) stretch !important;
@@ -2996,7 +3003,11 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
   color: #0f0f0fe6 !important; text-shadow: calc(1 * var(--u)) calc(1 * var(--u)) 0 #ebebeb5a !important; font-weight: 400 !important; text-transform: none !important; line-height: 1.12 !important;
 }
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] > .Content > :first-child { font-size: calc(26.1 * var(--u)) !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] > .Content > :not(:first-child) { font-size: calc(18.9 * var(--u)) !important; opacity: .85; }/* Storage: la tarjeta de cada disco = btn_single de la 360 (sys-btn; elegida sys-btn-on), no la píldora blanca de Steam */
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] > .Content > :not(:first-child) { font-size: calc(18.9 * var(--u)) !important; opacity: .85; }
+/* el atajo para grabar: botón Guide de la 360 y cruceta oscura, como en la hoja Game Recording de la Guía (guide.css) */
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] img[src*="_button_logo"] { content: url("imagenes/360/xenonLogo.png") !important; }
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn [role="radio"] img[src*="_dpad"] { filter: brightness(0) opacity(.8) !important; }
+/* Storage: la tarjeta de cada disco = btn_single de la 360 (sys-btn; elegida sys-btn-on), no la píldora blanca de Steam */
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn .InstallFolder {
   background: none !important; box-shadow: none !important; border-radius: 0 !important; border-style: solid !important; border-color: transparent !important;
   border-image: var(--x360-btn) !important;
@@ -3030,28 +3041,33 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
 
 
 /* Media > Pictures. FullScreenPhotoScene y TransportControlsScene de pictures_slideshowControls (6717).
-   El visor ocupa la ventana. Steam conserva navegación, ocultación automática, F4 y acciones. */
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #GamepadUI_Full_Root:has(.OpenedItemContainer .FocusedScreenshot) {
+   El visor ocupa la ventana. Steam conserva navegación, ocultación automática, F4 y acciones.
+   data-x360-foto (fotoRuta, blades.js): solo con la ruta de la foto. Al volver, Steam deja la foto vieja en la página. */
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #GamepadUI_Full_Root:has(.OpenedItemContainer .FocusedScreenshot) {
   margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"]:has(#Main .OpenedItemContainer .FocusedScreenshot) :is(#header, #Footer, #x360-blades) {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto][data-x360-visor][data-x360-visor]:not(#x360-v) :is(#header, #Footer, #x360-blades) {
   visibility: hidden !important; pointer-events: none !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .OpenedItemContainer:has(.FocusedScreenshot) {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .OpenedItemContainer:has(.FocusedScreenshot) {
   position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
   max-width: none !important; max-height: none !important; padding: 0 !important; margin: 0 !important;
   background: #000 !important; z-index: 20; overflow: hidden !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer, .BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .FocusedScreenshotImageContainer, .BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer img.FocusedScreenshot {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer, .BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .FocusedScreenshotImageContainer, .BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer img.FocusedScreenshot {
   width: 100% !important; height: 100% !important; max-height: none !important; max-width: none !important;
   margin: 0 !important; padding: 0 !important; box-sizing: border-box !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer { position: relative !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .FocusedScreenshotImageContainer { position: absolute !important; inset: 0 !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer img.FocusedScreenshot { display: block !important; object-fit: contain !important; object-position: center !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer { position: relative !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .FocusedScreenshotImageContainer { position: absolute !important; inset: 0 !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer img.FocusedScreenshot { display: block !important; object-fit: contain !important; object-position: center !important; }
+
+/* Foto abierta desde el aviso, con las blades puestas: la grilla de atrás no llega a verse mientras Steam arma el visor. */
+.BasicUiRoot[data-x360-foto]:not([data-x360-sub]) #Main .ClipManager { visibility: hidden; }
+.BasicUiRoot[data-x360-foto]:not([data-x360-sub]) #Main .ClipManager .OpenedItemContainer { visibility: visible; }
 
 /* La opacidad de FloatingItemControls la maneja Steam. El tamaño del pie no depende del foco. */
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .FloatingItemControls {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .FloatingItemControls {
   --pic-rail: url("imagenes/360/pic-rail.png");
   --pic-meta: url("imagenes/360/pic-meta.png");
   --pic-left: url("imagenes/360/pic-left.png");
@@ -3064,34 +3080,34 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
   background: linear-gradient(transparent, #0f0f0f80 46%, #0f0f0fd9) !important;
   backdrop-filter: none !important; box-shadow: none !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .FloatingItemControls > div { height: 100% !important; overflow: clip !important; transition: none !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotForm {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .FloatingItemControls > div { height: 100% !important; overflow: clip !important; transition: none !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotForm {
   position: absolute !important; inset: auto 0 calc(14 * var(--u)) !important;
   display: flex !important; flex-direction: column-reverse !important; align-items: center !important;
   gap: 0 !important; width: 100% !important; padding: 0 !important; margin: 0 !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotForm .Metadata {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotForm .Metadata {
   align-self: center !important; box-sizing: border-box; flex: none; height: calc(44 * var(--u)); width: min(94vw, calc(430 * var(--u)));
   display: flex !important; justify-content: center; align-items: center; margin: 0 !important;
   padding: 0 calc(18 * var(--u)); background: var(--pic-meta) center / 100% 100% no-repeat;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotForm .Metadata > div {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotForm .Metadata > div {
   font: 400 calc(17 * var(--u)) / 1.2 var(--x360-font) !important; color: #f5f5f5 !important;
   text-shadow: 0 var(--u) var(--u) #000 !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormRow:has(.ScreenshotFormActions) {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormRow:has(.ScreenshotFormActions) {
   flex: none !important; display: flex !important; height: calc(64 * var(--u)) !important;
   justify-content: center !important; align-items: center !important; margin: 0 !important; padding: 0 !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions {
   display: flex !important; flex: none !important; align-items: center !important; justify-content: center !important;
   box-sizing: border-box !important; gap: 0 !important; margin: 0 !important; height: calc(64 * var(--u)) !important;
   width: max-content !important; padding: 0 calc(10 * var(--u)) !important;
   background: var(--pic-rail) center / 100% 100% no-repeat !important;
   filter: drop-shadow(0 calc(2 * var(--u)) calc(3 * var(--u)) #0009);
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .tool-tip-source { display: flex !important; margin: 0 !important; padding: 0 !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .tool-tip-source { display: flex !important; margin: 0 !important; padding: 0 !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox {
   position: relative !important; display: flex !important; align-items: center !important; justify-content: center !important;
   box-sizing: border-box !important; margin: 0 !important; height: calc(50 * var(--u)) !important;
   min-height: 0 !important; min-width: calc(110 * var(--u)) !important; width: auto !important;
@@ -3103,16 +3119,16 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
   color: #121212 !important; text-shadow: 0 var(--u) 0 #ffffff80 !important;
   font: 400 calc(22 * var(--u)) / 1 var(--x360-font) !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions:not(:has(.ButtonBox:hover)) .ButtonBox:not(.IconButton):is(.gpfocus, :focus-visible),
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox:not(.IconButton):hover { border-image-source: var(--pic-right-on) !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions:not(:has(.ButtonBox:hover)) .ButtonBox:not(.IconButton):is(.gpfocus, :focus-visible),
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox:not(.IconButton):hover { border-image-source: var(--pic-right-on) !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton {
   min-width: 0 !important; width: calc(60 * var(--u)) !important; padding: 0 !important;
   border-image: none !important; background: var(--pic-left) center / 100% 100% no-repeat !important;
 }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions:not(:has(.ButtonBox:hover)) .ButtonBox.IconButton:is(.gpfocus, :focus-visible),
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton:hover { background-image: var(--pic-left-on) !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton .IconButtonIcon { visibility: hidden !important; }
-.BasicUiRoot:not([data-x360-off])[data-blade="3"] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton::before {
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions:not(:has(.ButtonBox:hover)) .ButtonBox.IconButton:is(.gpfocus, :focus-visible),
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton:hover { background-image: var(--pic-left-on) !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton .IconButtonIcon { visibility: hidden !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-foto] #Main .FocusedScreenshotContainer .ScreenshotFormActions .ButtonBox.IconButton::before {
   content: ""; position: absolute; inset: 0;
   background: url("imagenes/360/pic-trash.svg") 47% 46% / calc(25 * var(--u)) calc(25 * var(--u)) no-repeat;
   filter: drop-shadow(0 var(--u) 0 #ffffff88); pointer-events: none;
@@ -3268,7 +3284,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
 .x360-played .xp-row:is(.gpfocus,:focus) > .x360-shine {display:block;}
 .x360-played .xp-row > img { width:calc(60 * var(--u)); height:calc(60 * var(--u)); object-fit:contain; position:relative; }
 .x360-played .xp-text { min-width:0; flex:1; line-height:calc(30 * var(--u)); position:relative; }
-.x360-played .xp-text div { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.x360-played .xp-text div { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding-bottom:.25em; margin-bottom:-.25em; /* si no, corta las g, y, p */ }
 .x360-played .xp-text div+div { font-size:calc(24 * var(--u)); }
 .x360-played .xp-score { display:flex; align-items:center; gap:calc(6 * var(--u)); position:relative; }
 .x360-played .xp-score img { width:calc(32 * var(--u)); }
@@ -3276,7 +3292,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
 .x360-played .xp-scroll { display:flex; justify-content:flex-end; gap:calc(10 * var(--u)); padding:calc(9 * var(--u)) calc(8 * var(--u)) 0; }
 .x360-played .xp-scroll::before,.x360-played .xp-scroll::after {
   content:''; visibility:hidden; width:calc(18 * var(--u)); height:calc(14 * var(--u));
-  background:url("imagenes/360/Arrow_Up.png") center/contain no-repeat; opacity:.74; filter:drop-shadow(0 1px 1px #fff6);
+  background:url("imagenes/360/Arrow_Up.svg") center/contain no-repeat; opacity:.74; filter:drop-shadow(0 1px 1px #fff6);
 }
 .x360-played .xp-scroll::after {transform:rotate(180deg);}
 .x360-played[data-up] .xp-scroll::before,.x360-played[data-down] .xp-scroll::after { visibility:visible; }
@@ -3315,7 +3331,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
 #Main .GamepadLibrary .CollectionImage .CapsuleImage { box-sizing:border-box !important; margin:0 !important; }
 #Main .GamepadLibrary .CollectionLabel .CollectionLabelCount { word-spacing:-.14em; }
 #Main .GamepadLibrary .CollectionContents .CollectionLabel > div:first-child { font-size:1.12em !important; }
-.BasicUiRoot[data-x360-gamelib] #x360-blades .x360-title { max-width:58vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.BasicUiRoot[data-x360-gamelib] #x360-blades .x360-title { max-width:58vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-bottom:.3em; /* si no, corta la y de "My Games" */ }
 
 /* Ficha de juego. La barra permanece junto al juego hasta entrar en el contenido. */
 
@@ -3345,7 +3361,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
   background:url("imagenes/360/steam-pad.svg") center/contain no-repeat !important;
   filter:drop-shadow(0 1px 1px #112911) !important;
 }
-#Main .AppDetailsRoot .ControllerSupportRow svg:has(path[d^="M31.5,9.6c"]) > * { opacity:0 !important; }
+#Main .AppDetailsRoot .ControllerSupportRow svg:has(path[d^="M31.5,9.6c"]) > :where(path, g, circle, rect, ellipse, line, polyline, polygon, use) { opacity:0 !important; }
 /* Ficha del juego. Un marco entero también en el estado sin acción (Stopping).
    El cliente usa ::after para su propia animación de foco. */
 #Main .AppDetailsRoot .PlayButtonContainer {
@@ -3415,7 +3431,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade][data-x360-sw
   --game-filter:drop-shadow(0 1px 1px #0c2309);
 }
 #Main .AppDetailsRoot .ShutdownAppButton > svg {margin:0 !important;}
-#Main .AppDetailsRoot .PlayButton > svg:is(.SVGIcon_X_Line,:has(> path:is([d^="M7.5 32.135a1"],[d^="M65.321,33.521"],[d^="M32.12 7.41L28.59"],[d^="M29 23V27H7V23"]))) > *,
+#Main .AppDetailsRoot .PlayButton > svg:is(.SVGIcon_X_Line,:has(> path:is([d^="M7.5 32.135a1"],[d^="M65.321,33.521"],[d^="M32.12 7.41L28.59"],[d^="M29 23V27H7V23"]))) > :where(path, g, circle, rect, ellipse, line, polyline, polygon, use),
 #Main .AppDetailsRoot .ShutdownAppButton > svg > * {visibility:hidden !important;}
 
 /* Sólo la nube sincronizada. Conservar los símbolos de aviso y progreso de Steam. */
@@ -3758,7 +3774,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"]:is([data
 }
 .BasicUiRoot:not([data-x360-off]) #Main .ScrollToTopButton > div:not(#x)::before {
   content:""; width:calc(15 * var(--u)); height:calc(11 * var(--u));
-  background:url("imagenes/360/Arrow_Up.png") center / contain no-repeat; opacity:.78;
+  background:url("imagenes/360/Arrow_Up.svg") center / contain no-repeat; opacity:.78;
 }
 .BasicUiRoot:not([data-x360-off]) #Main .ScrollToTopButton:is(:focus-within,.gpfocus) > div:not(#x),
 .BasicUiRoot:not([data-x360-off]) #Main .ScrollToTopButton > div:hover:not(#x) { border-image:var(--x360-btn-on) !important; }
@@ -3771,6 +3787,9 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"]:is([data
   max-height:calc(307 * var(--u)) !important;
 }
 
+
+.BasicUiRoot:not([data-x360-off])[data-x360-detail] #Main :has(> .ControllerConfiguratorMain) { padding: 0 !important; }
+.BasicUiRoot:not([data-x360-off])[data-x360-detail] #Main .ControllerConfiguratorMain { padding: calc(28 * var(--u)) 0 !important; box-sizing: border-box !important; }
 
 .BasicUiRoot:not([data-x360-off]) #Main .ControllerConfiguratorMain:has(.NoControllerSVG) svg:not(#x360-defs):not(#x360-a) :is(path, circle, rect, polygon, ellipse)[fill="currentColor"] { fill:currentColor !important; }
 
@@ -3957,6 +3976,8 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"]:is([data
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .ItemLists .SectionItemWrapper:is(.gpfocus,.gpfocuswithin,:hover) .SectionItem {
   background:none !important; border-image:var(--x360-row-on) !important;
 }
+/* el marco del cartel elegido entero: esta caja empieza justo en el cartel y le cortaba la línea izquierda (12px = el margen de la fila) */
+.BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .ItemLists .SectionItemContent { overflow:clip !important; overflow-clip-margin:12px; }
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .SectionItemCenter {min-width:0;flex:1 1 auto;gap:calc(9 * var(--u))}
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .SectionItemCenter > .SectionItemColumn:not(.Right) {min-width:0;flex:1 1 auto}
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .SectionItemCenter .Right {max-width:26%;font-size:calc(14 * var(--u))}
@@ -4049,7 +4070,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"]:is([data
   background:var(--dl-action) center/contain no-repeat !important; filter:drop-shadow(0 1px 1px #46240555) !important;
   display:block; flex:none; width:calc(22 * var(--u)) !important; height:calc(22 * var(--u)) !important;
 }
-.BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .SectionItemButtons button > svg:has(path:is([d^="M14.5 30.5a1"],[d^="M7.5 32.135"],[d^="M29 23V27H7V23"],[d^="M32 18C31.9963"],[d^="M32.12 7.41"])) > * { visibility:hidden; }
+.BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .SectionItemButtons button > svg:has(path:is([d^="M14.5 30.5a1"],[d^="M7.5 32.135"],[d^="M29 23V27H7V23"],[d^="M32 18C31.9963"],[d^="M32.12 7.41"])) > :where(path, g, circle, rect, ellipse, line, polyline, polygon, use, svg) { visibility:hidden; }
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .ProgressBar {height:calc(8 * var(--u));border-radius:8px;background:#5a2b1554 !important;box-shadow:inset 0 1px 3px #2d130990,0 1px #fff6;overflow:hidden}
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .ProgressBar > div:first-child {background:linear-gradient(#eeffd6,#9bd64b 42%,#519823 90%) !important;border-radius:inherit}
 .BasicUiRoot:not([data-x360-off]) #Main .DownloadsPage .ActiveItemProgressBar:first-child .ProgressBar > div:first-child {background:linear-gradient(#fff,#f5e9d9 45%,#bca18b) !important}
@@ -4146,17 +4167,9 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"]:is([data
   min-width: 0 !important; max-width: none !important; flex: 0 0 auto !important; width: calc(37.2 * var(--u)) !important;
 }
 .BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="bat"]:not(#x360-a) { width: calc(48.7 * var(--u)) !important; }
-/* Si se desactiva Battery Percentage, quitar también su espacio y su foco.
-   Cuando Steam incluye el porcentaje, reservarle sitio a la izquierda del dibujo. */
+
 .BasicUiRoot:not([data-x360-off]) #header .HeaderItem:has(.BatteryIcon):not([data-x360-ico]) { display: none !important; }
-.BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="bat"]:has(> .Percentage):not(#x360-a) {
-  width: calc(87 * var(--u)) !important;
-}
-.BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="bat"] > .Percentage {
-  position: absolute !important; right: calc(41 * var(--u)); margin: 0 !important;
-  color: white; font-size: calc(16 * var(--u)); text-shadow: 0 1px 2px #0009;
-}
-.BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="bat"]:has(> .Percentage)::after { margin-left: calc(19.15 * var(--u)); }
+.BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="bat"] > .Percentage { display: none !important; }
 .BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico="bell-360.svg"]:not(#x360-a) { width: calc(38 * var(--u)) !important; }
 .BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico="ico_32x_ActiveDownloads.png"]:not(#x360-a) { width: calc(41.3 * var(--u)) !important; }
 .BasicUiRoot:not([data-x360-off]) #header .HeaderItem[data-x360-ico^="net"]::after { margin-left: calc(.23 * var(--u)); }
@@ -4488,7 +4501,7 @@ html body .DialogContent[data-x360-mb][data-x360-mbx]:not(#x360-m):not(#x360-n):
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageListItem:first-child {margin-top:var(--sys-shift,var(--sys-start)) !important;}
 /* (2026-12-19) borde vertical superior en System: al principio (data-x360-first="start") se desvanece suavemente al llegar
    a la primera fila en vez de cortarse en seco; al scrollear sigue sólido hasta la barra de arriba */
-.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageList:is([data-x360-first="start"], :not([data-x360-first])) .PagedSettingsDialog_PageListItem:is(:has(+ .Active), :has(+ .Separator + .Active))::before {
+.BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingsDialog_PageList:is([data-x360-first="start"], :not([data-x360-first])) .PagedSettingsDialog_PageListItem[data-x360-prev][data-x360-prev]::before {
   height: var(--x360-head, 100%) !important;
   -webkit-mask-image: linear-gradient(180deg, #0000 0, #000 calc(18 * var(--u))) !important;
   mask-image: linear-gradient(180deg, #0000 0, #000 calc(18 * var(--u))) !important;
@@ -4536,19 +4549,21 @@ html body .DialogContent[data-x360-mb][data-x360-mbx]:not(#x360-m):not(#x360-n):
 }
 
 /* Community. La franja extra pasa de una fila a la siguiente. La columna
-   de presencia mantiene su posición. Focus 15–28 de btn_twoline-icon_RightText. */
+   de presencia mantiene su posición. Focus 15–28 de btn_twoline-icon_RightText.
+   Todo en píxeles enteros en cada cuadro: la fila que crece redondea para abajo y la que se achica para arriba, así la suma no
+   cambia y las demás quedan quietas (temblaban los símbolos, 2026-12-25). */
+@property --xf-grow { syntax:'<length>'; inherits:true; initial-value:0px; }
 #Main .x360-friends[data-chat="0"] .xf-count {
   display:flex;justify-content:space-between;align-items:flex-start;height:auto;margin-top:auto;
   font-size:calc(20 * var(--u));padding:calc(3 * var(--u)) calc(7 * var(--u));color:#272925;
 }
 #Main .xf-count > span {margin-left:auto;opacity:.58;font-size:calc(16 * var(--u));}
 #Main .x360-friends[data-chat="0"] .xf-list {
-  --xf-time:215ms;overflow-anchor:none;
-  transition:height var(--xf-time) ease-out;
+  --xf-time:215ms;overflow-anchor:none;top:var(--xf-snap,0px);
+  --xf-grow:var(--xf-extra);transition:--xf-grow var(--xf-time) ease-out;
+  height:calc(8 * var(--xf-row,10.7%) + round(down,var(--xf-grow) + .05 * var(--x360-px,1px),var(--x360-px,1px))) !important;
 }
-#Main .x360-friends[data-chat="0"] .xf-list:not(:has(.xh-opt.sel[data-kind="friend"])) {
-  height:calc(8 * var(--xf-row,10.7%)) !important;
-}
+#Main .x360-friends[data-chat="0"] .xf-list:not(:has(.xh-opt.sel[data-kind="friend"])) {--xf-grow:0px;}
 #Main .x360-friends[data-chat="0"] .xf-list:has(.xh-opt:nth-child(8)) {
   box-shadow:0 2px #1619165c,0 3px #ffffff52;
 }
@@ -4560,28 +4575,37 @@ html body .DialogContent[data-x360-mb][data-x360-mbx]:not(#x360-m):not(#x360-n):
   transition:none !important;
 }
 #Main .x360-friends[data-chat="0"] .xf-list .xh-opt[data-kind="friend"] {
-  --face:calc(.71 * var(--xf-row));--grow:0px;overflow:hidden;
-  height:calc(var(--xf-row) + var(--grow));transition:height var(--xf-time) ease-out;
+  --px:var(--x360-px,1px);--xf-grow:0px;overflow:hidden;transition:--xf-grow var(--xf-time) ease-out;
+  --face:round(down,.71 * var(--xf-row) + var(--xf-grow),var(--px));
+  height:calc(var(--xf-row) + round(up,var(--xf-grow) - .05 * var(--px),var(--px)));
 }
 #Main .x360-friends[data-chat="0"] .xf-list .xh-opt.sel[data-kind="friend"] {
-  --face:calc(1.36 * var(--xf-row));--grow:var(--xf-extra);
+  --xf-grow:var(--xf-extra);
+  height:calc(var(--xf-row) + round(down,var(--xf-grow) + .05 * var(--px),var(--px)));
 }
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-thumb {
-  box-sizing:border-box;position:absolute;top:calc(.15 * var(--xf-row));left:calc(9 * var(--u));
-  height:var(--face);width:var(--face);transition:height var(--xf-time) ease-out,width var(--xf-time) ease-out;
+  box-sizing:border-box;position:absolute;top:round(down,.15 * var(--xf-row),var(--px));left:calc(9 * var(--u));
+  height:var(--face);width:var(--face);transition:none;
 }
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-text {
   position:absolute;inset:0 calc(10 * var(--u));grid-template-columns:46% minmax(0,1fr);
-  grid-template-rows:var(--xf-row) var(--xf-extra);
+  --fila:var(--xf-row);grid-template-rows:var(--fila) var(--xf-extra);
 }
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] :is(.xf-name,.xf-detail) {
   grid-column:1;margin-left:calc(var(--face) + 12 * var(--u));margin-right:calc(14 * var(--u));
-  transition:margin-left var(--xf-time) ease-out;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-#Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-status {grid-column:2;grid-row:1;}
+#Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-status {grid-column:2;grid-row:1;position:relative;}
+#Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] :is(.xf-name,.xf-status) {align-self:start;height:var(--fila);line-height:var(--fila);}
+/* El símbolo no va en el renglón del texto: en una fracción de píxel saltaba 1 px para arriba y para abajo al moverse. */
+#Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-status:not(:empty) {padding-left:calc(39 * var(--u));}
+#Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-status:not(:empty)::before {
+  --lado:round(nearest,30 * var(--u),var(--px));position:absolute;left:0;margin:0;width:var(--lado);height:var(--lado);
+  top:round(down,(var(--fila) - var(--lado)) / 2,var(--px));
+}
 /* Sin actividad ni alias, centrar las dos columnas con la foto ampliada. */
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-text:has(.xf-detail:empty) {
-  grid-template-rows:100%;
+  --fila:calc(var(--xf-row) + round(down,var(--xf-grow) + .05 * var(--px),2 * var(--px)));grid-template-rows:var(--fila);
 }
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-detail:empty {display:none;}
 #Main .x360-friends[data-chat="0"] .xf-list [data-kind="friend"] .xf-detail {
