@@ -4279,7 +4279,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     }
     const next = bladeForPath(path);
     if (performance.now() < pendingUntil) { if (next === active) pendingUntil = 0; return; }
-    const keep = (sub || foto) && active >= 0 && next >= 0 && next !== active;
+    const ficha = detail && wasDetail && !sub && !foto && DETAIL_PAGES.test(path);
+    const keep = (sub || foto || ficha) && active >= 0 && next >= 0 && next !== active;
     if (next >= 0 && next !== active && !keep) select(next, false, active < 0 ? undefined : detail && !wasDetail ? 'out' : !detail && wasDetail ? 'in' : undefined);
     else if (active < 0) select(1);
     // la página de logros lleva su propio título arriba, como en la 360
@@ -4297,7 +4298,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       if (title.textContent !== t) title.textContent = t;
     }
     if (keep) { if (guideBlade < 0 && performance.now() - guideClickAt < 3000) guideBlade = next; } else guideBlade = -1;
-    if (active >= 0) bladeTint(/^\/library\/downloads/.test(path) ? '5' : String(BLADES[keep && guideBlade === next ? next : active].color));
+    if (active >= 0) bladeTint(/^\/library\/downloads/.test(path) ? '5' : String(BLADES[keep && (ficha || guideBlade === next) ? next : active].color));
   }
   let guideClickAt = 0, guideBlade = -1, guideCartelAt = -1e9;
   function bladeTint(want) {
@@ -5614,10 +5615,20 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     const refresh = wide => { if (menu.__gInst) return styleGuideMenu(menu); if (wide) guideWiden(true); styleGuide(); };
     doc.defaultView.addEventListener('resize', () => { try { refresh(); } catch {  } });
     doc.addEventListener('visibilitychange', () => {
-      guideMarkOpen(menu);
-      if (doc.visibilityState !== 'visible' || !menu.hasAttribute('data-x360-open')) return;
-      guideApplySkin(panel);
       const win = doc.defaultView;
+      if (doc.visibilityState !== 'visible') {
+        panel.setAttribute('data-x360-enter', '');
+        try { juegoGuardar(menu); } catch {  }
+        guideMarkOpen(menu);
+        return;
+      }
+      guideMarkOpen(menu);
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        juegoCaja(menu)?.removeAttribute('data-x360-jquieta');
+        if (!menu.hasAttribute('data-x360-open')) panel.removeAttribute('data-x360-enter');
+      }));
+      if (!menu.hasAttribute('data-x360-open')) return;
+      guideApplySkin(panel);
       panel.setAttribute('data-x360-enter', '');
       try { refresh(true); } catch {  }
       const t0 = performance.now(), wantW = Math.min(guideW() - 20, 400);
@@ -6430,6 +6441,17 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     menu.__gHojaFin = performance.now();
     juegoCaja(menu)?.removeAttribute('data-x360-jhojaon');
   }
+  // Steam puede esconder la capa sin cerrar el menú (jugando, con las opciones del juego abiertas): se vuelve a la Guía sin animar
+  function juegoGuardar(menu) {
+    const caja = juegoCaja(menu);
+    if (!menu.__gInst || !caja) return;
+    caja.setAttribute('data-x360-jquieta', '');
+    caja.removeAttribute('data-x360-jfoco');
+    caja.removeAttribute('data-x360-jvuelta');
+    juegoHojaFuera(menu);
+    menu.__gUlt = null;
+    menu.__gEntra = -1e4;
+  }
   function juegoFoco(menu) {
     const caja = juegoCaja(menu);
     if (!caja || menu.__gLeaving || menu.__gGone) return; // __gGone: ya salió todo y viene un cartel
@@ -6452,6 +6474,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
     if (en === antes) return;
     // a las opciones se entra solo con A: Steam, al pasar por la tarjeta, carga la última opción y a veces le da el foco (la Guía salía y volvía a entrar)
     if (en && performance.now() - (menu.__gEntra || -1e4) > 700 && juegoIr(menu.__gInst, menu.__gUlt?.isConnected ? menu.__gUlt : menu.__gItem)) return;
+    if (en && menu.ownerDocument.visibilityState !== 'visible' && performance.now() - (menu.__gEntra || -1e4) > 700) return; // escondida: ver juegoGuardar
     caja.toggleAttribute('data-x360-jfoco', en);
     if (!en) {
       caja.setAttribute('data-x360-jvuelta', '');
@@ -6795,8 +6818,8 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
       n++;
       mbDress(d);
     }
-    // con la Guía o un cartel: sin la barra de arriba ni la de abajo de Steam (guide.css)
-    doc.documentElement.toggleAttribute('data-x360-guia', n > 0 || inst.MenuStore?.m_eOpenSideMenu === 1);
+    const abierto = inst.MenuStore?.m_eOpenSideMenu, solo = inst.LocationPathName === '/apprunning' && abierto !== 2 && !inst.VirtualKeyboardManager?.IsShowingVirtualKeyboard?.Value;
+    doc.documentElement.toggleAttribute('data-x360-guia', n > 0 || abierto === 1 || solo);
     // una sola sombra sobre el juego para la Guía y los carteles (guide.css): las de Steam se sumaban y quedaba casi negro al pasar de
     // una a otro. Se saca un ratito después, por si ya viene lo siguiente
     const html = doc.documentElement, pag = inst.LocationPathName !== '/apprunning', velo = !pag && (n > 0 || inst.MenuStore?.m_eOpenSideMenu > 0);

@@ -1593,6 +1593,9 @@ html[data-x360-juego] [data-x360-jhome] { display: none !important; }
   transform: translate3d(calc(-672 * var(--u)), 0, 0) !important; transition: transform .3s cubic-bezier(.42, 0, 1, 1) !important; will-change: transform;
 }
 #MainNavMenuContainer > [data-x360-jsub][data-x360-jnuevo]:not(#x360-m):not(#x360-n) { transition: none !important; }
+/* data-x360-jquieta: con la ventanita escondida y hasta dos cuadros después de verse, nada sale animado (blades.js juegoGuardar) */
+#MainNavMenuContainer[data-x360-jquieta]:not([data-x360-jfoco]) > [data-x360-jsub]:not(#x360-m):not(#x360-n):not(#x360-o),
+#MainNavMenuContainer[data-x360-jquieta]:not([data-x360-jfoco]) > [data-x360-jsub]:not(#x360-m):not(#x360-n) > :is(.x360-jdeco, .x360-jhoja) { transition: none !important; }
 #MainNavMenuContainer[data-x360-jfoco] > [data-x360-jsub]:not(#x360-m):not(#x360-n) {
   pointer-events: auto; transform: translate3d(0, 0, 0) !important; transition: transform .483s cubic-bezier(0, 0, .58, 1) .3s !important;
 }
