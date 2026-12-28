@@ -2217,7 +2217,7 @@ html[data-x360-swirl] #x360-blades > .x360-blade-background { animation: x360-bg
    termina el reloj y ocupa 28% del ancho de la barra de arriba. */
 .BasicUiRoot[data-x360-wmc] #header > * { visibility: hidden !important; }
 .BasicUiRoot[data-x360-wmc] #header::after { content: ""; position: absolute; right: 1.4%; top: 28.6%; width: 28.4%; height: 44%;
-  background: url("imagenes/360/wmc-logo.png") right center / contain no-repeat; pointer-events: none; }
+  background: url("imagenes/360/wmc-logo.svg") right center / contain no-repeat; pointer-events: none; }
 .x360-wmc .xw-wait { position: absolute; inset: 0; outline: none; }
 .x360-wmc .xw-text { position: absolute; left: 0; right: 0; top: 22cqh; text-align: center; font-size: 5cqh; }
 .x360-wmc .xw-spin { position: absolute; left: 50%; top: calc(50vh - var(--x360-top) - 18 * var(--u)); width: 23cqh; height: 23cqh; translate: -50% -50%; }
@@ -4919,3 +4919,24 @@ html body .DialogContent[data-x360-mb][data-x360-mbx]:not(#x360-m):not(#x360-n):
 #Main .AppDetailsRoot [role="tabpanel"] svg:has(> path[d^="M2 4V16V20L7 16H24"]):not(#x) { background-image:url("imagenes/360/act-comentarios.svg"); width:18.4px; height:18.4px; margin:-1.2px; }
 #Main .AppDetailsRoot [role="tabpanel"] svg:has(> path[d^="M13.1279 16.06L20.1616"]):not(#x) { background-image:url("imagenes/360/act-pulgar.svg"); width:18.4px; height:18.4px; margin:-1.2px; }
 #Main .AppDetailsRoot [role="tabpanel"] svg:is([class~="SVGIcon_Patch"], :has(> path[d^="M2 4V16V20L7 16H24"]), :has(> path[d^="M13.1279 16.06L20.1616"])) > path { visibility:hidden; }
+
+
+/* la selección de la lista se desvanece a los dos costados */
+#Main .x360-music .xm-list .xh-opt::before {-webkit-mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);}
+/* página de un álbum (de Steam; piezas sin nombre legible): el fondo de borde a borde de la pantalla y el contenido alineado
+   con el título. _23zCI = caja con el fondo (la tapa borrosa la sigue sola), _1c7FW = el contenido, _23WS1 = los botones */
+.BasicUiRoot:not([data-x360-off])[data-x360-detail] #Main ._23zCI_59RJTWRvY-_YCFb9 {margin-inline:calc(-1 * var(--x360-detail-side)) !important;}
+.BasicUiRoot:not([data-x360-off])[data-x360-detail] #Main ._23zCI_59RJTWRvY-_YCFb9 > ._1c7FWVusLDkD_Lv6ZB0uTY {padding-inline:calc(var(--x360-detail-side) + 14 * var(--u)) !important;}
+.BasicUiRoot:not([data-x360-off])[data-blade="3"][data-x360-detail] #x360-blades .x360-title {left:calc(var(--x360-detail-side) + 14 * var(--u));}
+/* botones del álbum: el texto oscuro no se leía sobre el fondo oscuro */
+.BasicUiRoot:not([data-x360-off]) #Main ._23WS1avBGZoqC160AY_xbC .DialogButton:not(.gpfocus):not(:hover):not(#x) {color:#e8edf0 !important;text-shadow:0 1px 1px #000a !important;}
+/* el aro del tema elegido, sin redondear (la marca la pone focoMarcas) */
+.BasicUiRoot:not([data-x360-off])[data-x360-ring~="tema"] .FocusRingRoot * {border-radius:0 !important;}
+
+
+.x360-wmc .xw-btn {isolation:isolate;}
+.x360-wmc .xw-btn:is(.gpfocus,:focus) {background:none;box-shadow:none;}
+.x360-wmc .xw-btn:is(.gpfocus,:focus)::before {content:"";position:absolute;inset:0 0 -1.4cqh;z-index:-1;pointer-events:none;
+ background:linear-gradient(#0000 calc(100% - 1.05cqh),#00000059 calc(100% - 1.05cqh),#0000),linear-gradient(90deg,#ffffffb3,#ffffffd9 50%,#ffffffb3) 0 0/100% calc(100% - 1.4cqh) no-repeat;
+ -webkit-mask-image:linear-gradient(90deg,transparent 3%,#0002 12%,#0007 22%,#000c 32%,#000 42%,#000 58%,#000c 68%,#0007 78%,#0002 88%,transparent 97%);mask-image:linear-gradient(90deg,transparent 3%,#0002 12%,#0007 22%,#000c 32%,#000 42%,#000 58%,#000c 68%,#0007 78%,#0002 88%,transparent 97%);}
+:is(.x360-wmc .xw-btn,.x360-music .xm-list .xh-opt) > .x360-shine {-webkit-mask-image:linear-gradient(90deg,transparent 3%,#0002 12%,#0007 22%,#000c 32%,#000 42%,#000 58%,#000c 68%,#0007 78%,#0002 88%,transparent 97%);mask-image:linear-gradient(90deg,transparent 3%,#0002 12%,#0007 22%,#000c 32%,#000 42%,#000 58%,#000c 68%,#0007 78%,#0002 88%,transparent 97%);}

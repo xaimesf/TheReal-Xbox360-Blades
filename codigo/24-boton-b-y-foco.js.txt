@@ -63,6 +63,8 @@
           if (g.closest(S('#Main .PagedSettingsDialog'))) ring.push('set');
           if (g.matches(S('#Main .PagedSettingsDialog [role="radio"]'))) ring.push('off');
           if (g.matches(S('#Main .FamilyMemberRow'))) ring.push('fam');
+          // temas de un álbum (Music): el aro va con las puntas rectas
+          if (g.closest(S('#Main ._1Rrhq0ynyX66fxOi1wUNXv'))) ring.push('tema');
         }
       }
       for (const [el, m] of marcados) if (!nuevo.has(el)) { el.removeAttribute('data-x360-fin'); el.removeAttribute('data-x360-fon'); }

@@ -234,7 +234,10 @@
         e.stopImmediatePropagation(); e.preventDefault();
         if (b === 2) stop();
         else if (b === 1) pauseResume();
-        else move(Math.max(0, Math.min(total - 1, index + (b === 9 || b === 11 ? -1 : 1))));
+        else {
+          const n = Math.max(0, Math.min(total - 1, index + (b === 9 || b === 11 ? -1 : 1)));
+          if (n !== index && move(n)) sound('x360_focus.wav');
+        }
       } else if (list.contains(e.target) && !page.querySelector(S('.OpenedItemContainer'))) {
         const on = panel.classList.contains('xp-focus');
         if (!on && b >= 9 && b <= 12 && !e.altKey && !e.ctrlKey && !e.shiftKey) {
@@ -243,10 +246,12 @@
           if (b === 10 && Math.floor(index/3) < Math.floor((total-1)/3)) n = Math.min(total-1,index+3);
           if (b === 11 && index % 3) n--;
           if (b === 12 && index % 3 < 2 && index+1 < total) n++;
-          if (n !== index && move(n)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+          // el foco lo mueve el tema (no Steam): el sonido de moverse también hay que pedirlo acá
+          if (n !== index && move(n)) { sound('x360_focus.wav'); e.stopImmediatePropagation(); e.preventDefault(); return; }
         }
         if (!on && (b !== 11 || index % 3)) return;
         panel.classList.toggle('xp-focus', b === 11);
+        if (on !== (b === 11) && (b === 11 || b === 12)) sound('x360_focus.wav'); // de la foto a Play y al revés
         if (![1,2,11,12].includes(b)) return;
         e.stopImmediatePropagation(); e.preventDefault();
         if (on && b === 1) start();

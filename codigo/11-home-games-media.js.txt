@@ -153,7 +153,7 @@
     games: [[8, 130, 'ico_32x_arcade.png'], [8, 175, 'ico_32x_achievements_white.png'], [8, 220, 'ico_32x_myGames.png']],
     home: [[7, 130, 'qg-notifications.png'], [8, 176, 'ico_32x_Friend.png'], [8, 220, 'ico_32x_messenger.png']],
     media: [[8, 130, 'ico_32x_MusicDisk.png'], [8, 175, 'ico_32x_DigitalCamera.png'], [8, 220, 'ico_64x_TrailersFolder_white.png'],
-      [8, 265, 'ico_32x_marketplace.png'], [8, 310, 'ico_32x_MCX.png']],
+      [8, 265, 'ico_32x_marketplace.png'], [8, 310, 'wmc-icono.svg']],
     // renglones del Marketplace 2007 (blades.css los corre -355/-8 igual que las imágenes)
     marketplace: [[355, 303, 'ico_64x_PrepaidCard.png'], [355, 348, 'ico_32x_ActiveDownloads.png'], [355, 393, 'ico_64x_Memberships.png']],
   };
