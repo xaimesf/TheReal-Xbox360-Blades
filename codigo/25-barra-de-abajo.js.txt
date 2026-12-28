@@ -1,0 +1,275 @@
+  // Barra de abajo: botones Y, X, B y A (arrangeFooter), y el vidrio de la tienda.
+  // Barra de abajo como el dashboard original de la 360. Solo existen X, Y, B y A:
+  //   izquierda: Y arriba y X abajo (un poco más afuera) · derecha: B arriba y A abajo (un poco más afuera).
+  // Si alguno no se puede usar en esa pantalla, en su lugar va un círculo gris con la letra.
+  // Cualquier otro botón de Steam (Menu, Options, LB, RB...) no se muestra nunca (lo esconde blades.css).
+  const BTN_KINDS = [['a', /button_a[._]/], ['b', /button_b[._]/], ['x', /button_x[._]/], ['y', /button_y[._]/]];
+  // Con teclado Steam muestra teclas en vez de botones: Esc hace de B y Enter de A.
+  const KEY_KINDS = [['b', /^(esc|escape|backspace)\b/], ['a', /^(enter|return|intro)\b/]];
+  function btnKind(legend) {
+    const src = [...legend.querySelectorAll('img')].map(i => i.getAttribute('src') || '').join(' ');
+    for (const [kind, re] of BTN_KINDS) if (re.test(src)) return [kind, false];
+    const label = legend.querySelector(S('.ActionButtonLabel'));
+    let key = legend.textContent || '';
+    if (label) key = key.replace(label.textContent || '', '');
+    key = key.trim().toLowerCase();
+    if (key) for (const [kind, re] of KEY_KINDS) if (re.test(key)) return [kind, true];
+    return ['other', !!key];
+  }
+  // En las pantallas principales de cada blade (Home, Games, Media) la B no hace nada:
+  // ahí va en gris aunque Steam la muestre como "Back". En menús, diálogos o dentro de un juego sí cuenta.
+  // En Games la pantalla principal es el menú (/x360/games): desde la lista (/library/...) la B vuelve a él, así que cuenta.
+  const ROOT_PAGES = /^\/(library\/home|x360\/(home|games|media|marketplace)|settings(\/[^/]+)?)\/?$/;
+  // Marketplace: es un navegador. En la portada de la tienda la B no hace nada, pero adentro de un juego
+  // (o cualquier otra página) la B vuelve para atrás, así que ahí cuenta.
+  const STORE_PATH = /^\/(store|steamweb|browser)/;
+  function storeCanGoBack() {
+    try {
+      const b = instance()?.m_HeaderStore?.m_currentBrowserAndBackstack;
+      if (!b?.m_URL || b.m_bCanGoBackward === false) return false;
+      const u = new URL(b.m_URL);
+      return !(/(^|\.)store\.steampowered\.com$/.test(u.hostname) && (u.pathname === '/' || u.pathname === ''));
+    } catch { return false; }
+  }
+  // Marketplace con el menú (F1/botón Xbox) o Friends abiertos encima: Steam le pone a la vista de la tienda un "glass"
+  // nativo (oscurecido + desenfoque, por fuera del HTML), que se veía distinto al resto y dejaba negro lo de atrás.
+  // Se reemplaza: sin glass, y la tienda oscurece su propio contenido al mismo 40% que la capa negra (store.css,
+  // html[data-x360-dim]). El aviso a la tienda va con una URL javascript: que solo pone o saca ese atributo.
+  // El glass de Steam también bloqueaba la tienda mientras el menú está abierto: sin él, la tienda recibía clics
+  // por detrás del menú. Por eso se bloquea su entrada a mano (SetBlockInput) y se desbloquea al cerrar.
+  let storeDim = null; // { view, url, since } mientras el menú está abierto encima de la tienda
+  function setStoreDim(view, on) {
+    try { view.SetBlockInput(!!on); } catch (err) { anotar('setStoreDim', err); }
+    try { view.LoadURL("javascript:document.documentElement.toggleAttribute('data-x360-dim'," + (on ? 'true' : 'false') + ");void 0"); } catch (err) { anotar('setStoreDim', err); }
+  }
+  function storeBrowser() {
+    try { return instance()?.m_HeaderStore?.m_currentBrowserAndBackstack; } catch { return null; }
+  }
+  function hookStoreGlass() {
+    const owner = storeBrowser(), b = owner?.m_browserView;
+    if (storeDim) {
+      // si la tienda cambió de página con el menú abierto, la página nueva no tiene el oscurecido: se vuelve a mandar
+      if (storeDim.view === b && owner.m_URL !== storeDim.url && !owner.m_bLoading) { storeDim.url = owner.m_URL; setStoreDim(b, true); }
+      // seguro: si el menú ya no está abierto y Steam no avisó, se desbloquea y se aclara igual
+      if (root && !root.hasAttribute('data-x360-blur')) {
+        if (performance.now() - storeDim.since > 1500) { setStoreDim(storeDim.view, false); storeDim = null; }
+      } else storeDim.since = performance.now();
+    }
+    if (!b || typeof b.AddGlass !== 'function') return;
+    // lo que se hace va guardado en la vista (b.__x360Glass): si Steam crea de nuevo la ventana de Big Picture, la ventana
+    // nueva pone el suyo (la vieja ya no tiene root ni storeDim que sirvan)
+    b.__x360Glass = function (view, orig, on, rest) {
+      if (!root || root.hasAttribute('data-x360-off')) return orig.call(view, on, ...rest);
+      try { orig.call(view, false, ...rest); } catch (err) { anotar('hookStoreGlass', err); }
+      setStoreDim(view, on);
+      storeDim = on ? { view, url: storeBrowser()?.m_URL, since: performance.now() } : null;
+    };
+    if (b.AddGlass.__x360) return;
+    const orig = b.AddGlass;
+    const hooked = function (on, ...rest) {
+      const f = this.__x360Glass;
+      if (typeof f !== 'function') return orig.call(this, on, ...rest);
+      try { return f(this, orig, on, rest); } catch { return orig.call(this, on, ...rest); }
+    };
+    hooked.__x360 = true;
+    b.AddGlass = hooked;
+  }
+  function backIsUseless() {
+    if (wmcFinding && currentPath() === WMC_PATH) return true; // "Finding Windows Media Center PC": solo X (Cancel), como la 360
+    if (!ROOT_PAGES.test(currentPath())) return false;
+    if (STORE_PATH.test(currentPath()) && storeCanGoBack()) return false;
+    return true;
+  }
+  // Los botones de la barra aparecen de a poco (1 segundo) al cambiar de blade, como en la 360
+  let bandTimer = 0, jewelTimer = 0;
+  let footFadeStart = 0, footFadeTimer = 0, footSig = '', footSigSince = 0, footATimer = 0;
+  function startFootFade() {
+    if (!root) return;
+    root.setAttribute('data-x360-foot-hide', '');
+    // la barra de abajo desaparece y vuelve de golpe cuando la blade termina de llegar
+    root.setAttribute('data-x360-band-hide', '');
+    clearTimeout(bandTimer);
+    // 360 (dashmain.xur): el panel se esconde los primeros 10 cuadros del cambio de blade (167ms; antes 133, medido del video)
+    bandTimer = setTimeout(() => root?.removeAttribute('data-x360-band-hide'), 167);
+    footFadeStart = performance.now();
+    footSig = ''; footSigSince = 0;
+    clearTimeout(footFadeTimer);
+    footFadeTimer = setTimeout(endFootFade, 2200);
+    setTimeout(() => { try { arrangeFooter(); } catch (err) { anotar('startFootFade', err); } }, SLIDE_MS + 60);
+  }
+  let footInTimer = 0;
+  function endFootFade() {
+    clearTimeout(footFadeTimer);
+    if (!root?.hasAttribute('data-x360-foot-hide')) return;
+    root.removeAttribute('data-x360-foot-hide');
+    // aparecen de 0 a 100 en unos pocos cuadros (también los que Steam meta justo en ese momento)
+    root.setAttribute('data-x360-foot-in', '');
+    clearTimeout(footInTimer);
+    footInTimer = setTimeout(() => root?.removeAttribute('data-x360-foot-in'), 400);
+  }
+  let footGeo = null;
+  try { footGeo = JSON.parse(localStorage.getItem('x360-foot-geo') || 'null'); } catch (err) { anotar('25-barra-de-abajo', err); }
+  let glyphPad = 0; // espacio entre el borde del botón de Steam y el círculo (para que los grises queden justo donde irían los de color)
+  function arrangeFooter() {
+    const footer = document.querySelector('#Footer');
+    if (!footer || !root || root.hasAttribute('data-x360-off')) return;
+    watchFooter(footer);
+    const all = [...footer.querySelectorAll(S('.ActionButtonLegend'))].filter(l => !l.hasAttribute('data-x360-fake'));
+    for (const l of all) {
+      const [k, kb] = btnKind(l);
+      if (l.dataset.x360Btn !== k) l.dataset.x360Btn = k;
+      if (kb) { if (!l.hasAttribute('data-x360-kb')) l.setAttribute('data-x360-kb', ''); }
+      else if (l.hasAttribute('data-x360-kb')) l.removeAttribute('data-x360-kb');
+      // que nada dentro de la barra recorte los botones que se corren hacia abajo
+      for (let p = l.parentElement; p && p !== footer; p = p.parentElement) if (p.style.overflow !== 'visible') p.style.overflow = 'visible';
+    }
+    // Con teclado: todas las teclas que hacen algo, en una sola fila
+    const kbMode = all.some(l => l.hasAttribute('data-x360-kb'));
+    if (kbMode !== footer.hasAttribute('data-x360-kbmode')) footer.toggleAttribute('data-x360-kbmode', kbMode);
+    const muteB = backIsUseless();
+    for (const l of all) {
+      const mute = muteB && l.dataset.x360Btn === 'b';
+      if (mute !== l.hasAttribute('data-x360-mute')) l.toggleAttribute('data-x360-mute', mute);
+    }
+    const legends = all.filter(l => (kbMode || l.dataset.x360Btn !== 'other') && !l.hasAttribute('data-x360-mute') && l.getClientRects().length);
+    const F = footer.getBoundingClientRect();
+    if (!F.width) return;
+    const cs = getComputedStyle(footer);
+    let xL = F.left + (parseFloat(cs.paddingLeft) || 0);
+    let xR = F.right - (parseFloat(cs.paddingRight) || 0);
+    // misma distancia al borde de la barra de abajo a la izquierda que a la derecha (en System la barra es más corta de un lado)
+    const bandsEl = nav?.querySelector('.x360-bands');
+    // (dentro de un juego no: la barra se abre hacia los costados con sus propias medidas, blades.css)
+    if (bandsEl && !root.hasAttribute('data-x360-detail')) { const B = bandsEl.getBoundingClientRect(); if (B.width > 200 && xL > B.left) xR = Math.round(B.right - (xL - B.left)); }
+    const natural = l => {
+      const r = l.getBoundingClientRect();
+      const dx = parseFloat(l.dataset.x360Dx || '0'), dy = parseFloat(l.dataset.x360Dy || '0');
+      return { left: r.left - dx, top: r.top - dy, width: r.width, height: r.height };
+    };
+    const byKind = {};
+    for (const l of legends) (byKind[l.dataset.x360Btn] ||= []).push(l);
+    // La bola de la 360 mide 32 unidades de una pantalla de 720 (legend_*); acá 1u = pantalla/770. blades.css la agranda desde el
+    // centro (scale) y acá se usa la medida sin agrandar, así los textos y las filas no se corren.
+    const BOLA = 770 / 720;
+    const glyphOf = l => {
+      const r = (l.querySelector(S('.FooterGlyphSize')) || l.querySelector('img') || l).getBoundingClientRect();
+      if (l.hasAttribute('data-x360-kb')) return r;
+      const w = r.width / BOLA, h = r.height / BOLA, left = r.left + (r.width - w) / 2, top = r.top + (r.height - h) / 2;
+      return { left, top, width: w, height: h, right: left + w, bottom: top + h };
+    };
+    const any = legends.find(l => !l.hasAttribute('data-x360-kb')) || legends[0];
+    // Si en esta pantalla no hay ningún botón de Steam (solo círculos grises), se usan las medidas de la última vez
+    // que hubo alguno, así los grises no aparecen más arriba y después saltan cuando Steam pone los suyos.
+    let geo = null;
+    if (any && !any.hasAttribute('data-x360-kb')) {
+      const gr = glyphOf(any), n = natural(any);
+      geo = { off: Math.min(...legends.map(l => natural(l).top)) - F.top, g: gr.height || 30, rowH: n.height, mid: gr.top + gr.height / 2 - any.getBoundingClientRect().top, h: innerHeight };
+      if (!footGeo || Math.abs(footGeo.off - geo.off) > 0.5 || Math.abs(footGeo.mid - geo.mid) > 0.5 || footGeo.h !== geo.h) {
+        footGeo = geo;
+        try { localStorage.setItem('x360-foot-geo', JSON.stringify(geo)); } catch (err) { anotar('arrangeFooter', err); }
+      }
+    } else if (footGeo && footGeo.h === innerHeight) geo = footGeo;
+    const g = geo ? geo.g : any ? glyphOf(any).height || 30 : Math.round(30 * innerHeight / 770);
+    const rowH = geo ? geo.rowH : any ? natural(any).height : g;
+    const glyphMid = geo ? geo.mid : any ? (glyphOf(any).top + glyphOf(any).height / 2) - any.getBoundingClientRect().top : rowH / 2;
+    if (any && !any.hasAttribute('data-x360-kb')) {
+      const r = any.getBoundingClientRect(), gr = glyphOf(any);
+      glyphPad = Math.max(0, Math.round(getComputedStyle(any).flexDirection === 'row-reverse' ? r.right - gr.right : gr.left - r.left));
+    }
+    let yUpper = geo ? F.top + geo.off : any ? Math.min(...legends.map(l => natural(l).top)) : F.top + (parseFloat(cs.paddingTop) || 0);
+    if (!kbMode && !root.hasAttribute('data-x360-detail')) { const u = innerHeight / 770; xL += Math.round(21 * u); xR -= Math.round(26 * u); yUpper -= Math.round(7 * u); }
+    const yLower = yUpper + Math.round(g * 1.03); // pegaditos, como en la 360
+    const out = Math.round(g * 0.68); // la fila de abajo va un poco más hacia afuera, siguiendo la curva
+    const place = (l, left, top) => {
+      const n = natural(l);
+      const dx = Math.round(left - n.left), dy = Math.round(top - n.top);
+      if (l.dataset.x360Dx === String(dx) && l.dataset.x360Dy === String(dy)) return;
+      l.dataset.x360Dx = String(dx); l.dataset.x360Dy = String(dy);
+      l.style.translate = dx + 'px ' + dy + 'px';
+    };
+    const hints = [];
+    let fakeA = null;
+    // los grises del mismo tamaño que los de color (en la 360 son el mismo botón, apagado)
+    const hintSize = Math.round(g * BOLA);
+    const hintAt = (letter, cx, rowTop) => hints.push({ letter, x: cx - hintSize / 2, y: rowTop + glyphMid - hintSize / 2 });
+    if (kbMode) {
+      // una sola fila, alineada a la derecha, en el orden en que Steam las pone
+      const row = legends.slice().sort((p, q) => natural(p).left - natural(q).left);
+      const gap = Math.round(g * 1.1);
+      let right = xR;
+      for (let i = row.length - 1; i >= 0; i--) { const n = natural(row[i]); place(row[i], right - n.width, yUpper); right -= n.width + gap; }
+    } else {
+      const P = glyphPad;
+      // izquierda: Y arriba, X abajo
+      const y = byKind.y?.[0], x = byKind.x?.[0];
+      if (y) place(y, xL, yUpper); else hintAt('Y', xL + P + g / 2, yUpper);
+      if (x) place(x, xL - out, yLower); else hintAt('X', xL - out + P + g / 2, yLower);
+      // derecha: B arriba, A abajo (el texto va a la izquierda del botón)
+      const b = byKind.b?.[0], a = byKind.a?.[0];
+      if (b) place(b, xR - natural(b).width, yUpper); else hintAt('B', xR - P - g / 2, yUpper);
+      if (a) place(a, xR + out - natural(a).width, yLower);
+      // En el Marketplace la A siempre abre lo elegido, aunque la tienda no le avise a Steam: va en color con "Select"
+      else if (STORE_PATH.test(currentPath()) && legends.length) fakeA = { right: xR + out, top: yLower };
+      else hintAt('A', xR + out - P - g / 2, yLower);
+    }
+    // círculos grises de los botones que no se pueden usar
+    let layer = footer.querySelector(':scope > #x360-hints');
+    if (!layer) { layer = document.createElement('div'); layer.id = 'x360-hints'; layer.setAttribute('aria-hidden', 'true'); footer.append(layer); }
+    const key = hints.map(h => h.letter + Math.round(h.x - F.left) + ',' + Math.round(h.y - F.top)).join('|') + '|' + hintSize +
+      (fakeA ? '|A*' + Math.round(fakeA.right - F.left) + ',' + Math.round(fakeA.top - F.top) : '');
+    if (layer.dataset.key !== key) {
+      layer.dataset.key = key;
+      const items = hints.map(h => {
+        const el = document.createElement('div');
+        el.className = 'x360-hint';
+        el.textContent = h.letter;
+        // renglón 9 % más bajo que la bola: con la letra NXE Convection la tinta queda 1-1,5 px abajo del centro (medido)
+        el.style.cssText = `left:${Math.round(h.x - F.left)}px;top:${Math.round(h.y - F.top)}px;width:${hintSize}px;height:${hintSize}px;line-height:${hintSize - Math.round(hintSize * 0.09)}px;font-size:${Math.round(hintSize * 0.63)}px`;
+        letraGris(el, h.letter, 700); // la misma letra gruesa que en la Guía. Después de cssText: si no, se borra la imagen
+        return el;
+      });
+      // A de mentira: copia de un botón real de Steam (mismo tamaño y letra) con la imagen de la A y el texto "Select"
+      const src = fakeA && (all.find(l => l.dataset.x360Btn === 'b') || legends[0]);
+      if (src) {
+        const el = src.cloneNode(true);
+        for (const at of ['data-x360-mute', 'data-x360-kb', 'data-x360-dx', 'data-x360-dy', 'style']) el.removeAttribute(at);
+        el.dataset.x360Btn = 'a';
+        el.setAttribute('data-x360-fake', '');
+        const img = el.querySelector('img');
+        if (img) { img.src = '/steaminputglyphs/shared_color_button_a.svg'; img.setAttribute('aria-label', 'A Button'); }
+        const label = el.querySelector(S('.ActionButtonLabel'));
+        if (label) label.textContent = 'Select';
+        el.style.cssText = `position:absolute;top:${Math.round(fakeA.top - F.top)}px;right:${Math.round(F.right - fakeA.right)}px`;
+        items.push(el);
+      }
+      layer.replaceChildren(...items);
+    }
+    // cuando la página nueva ya cargó y la barra dejó de cambiar, los botones aparecen de a poco
+    if (root.hasAttribute('data-x360-foot-hide')) {
+      const now = performance.now();
+      const sig = legends.map(l => l.dataset.x360Btn + ':' + l.textContent).join('|') + '#' + key;
+      if (sig !== footSig) { footSig = sig; footSigSince = now; }
+      const faltaA = 1000 + SLIDE_MS + 50 - (now - footFadeStart);
+      const esperaA = faltaA > 0 && !kbMode && ROOT_PAGES.test(currentPath()) && hints.some(h => h.letter === 'A');
+      clearTimeout(footATimer);
+      if (esperaA) footATimer = setTimeout(() => { try { arrangeFooter(); } catch (err) { anotar('arrangeFooter', err); } }, faltaA + 20);
+      else if (!root.dataset.x360Leaving && !root.hasAttribute('data-x360-swap') && now - footFadeStart > SLIDE_MS + 50) {
+        if (now - footSigSince > 60) endFootFade();
+        else footATimer = setTimeout(() => { try { arrangeFooter(); } catch (err) { anotar('arrangeFooter', err); } }, 70); // sin esperar al reloj general
+      }
+    }
+  }
+  // Reacomoda la barra apenas Steam cambia sus botones, sin esperar al timer
+  let footerWatched = null, footerFrame = 0;
+  const footerObserver = new MutationObserver(muts => {
+    if (muts.every(m => m.target.closest?.('#x360-hints') || m.target.id === 'x360-hints')) return;
+    if (footerFrame) return;
+    footerFrame = requestAnimationFrame(() => { footerFrame = 0; try { arrangeFooter(); } catch (err) { anotar('25-barra-de-abajo', err); } });
+  });
+  function watchFooter(footer) {
+    if (footerWatched === footer) return;
+    footerObserver.disconnect();
+    footerWatched = footer;
+    footerObserver.observe(footer, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'], characterData: true });
+  }
+

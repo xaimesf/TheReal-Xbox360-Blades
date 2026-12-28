@@ -1,0 +1,162 @@
+  // Arma las blades en la pantalla (build), la tarjeta del jugador y la espera del arranque (boot).
+  let card;
+  function buildCard() {
+    card = document.createElement('div');
+    card.className = 'x360-card';
+    card.innerHTML = '<img alt=""><div class="x360-card-text"><div class="x360-card-name"></div><div class="x360-card-status"></div></div>' +
+      '<div class="x360-card-stats"><div class="x360-card-stat" data-stat="games"><b></b><span>games</span></div><div class="x360-card-stat" data-stat="installed"><b></b><span>installed</span></div></div>';
+    nav.append(card);
+  }
+  function updateCard() {
+    if (!card) return;
+    const host = window.opener || window;
+    let name = '';
+    try {
+      const ui = host.friendStore?.m_FriendsUIFriendStore;
+      const self = ui?.self || ui?.m_self;
+      // ['persona'] y no .persona: Millennium cambia ".persona" en los .js (ver style.setProperty('left') más arriba)
+      name = self?.display_name || self?.['persona']?.m_strPlayerName || '';
+      if (!name) {
+        const id = String(host.App?.m_CurrentUser?.strSteamID || '');
+        const cached = host.friendStore?.m_mapPlayerCache?.get?.(id);
+        name = cached?.['persona']?.m_strPlayerName || cached?.display_name || '';
+      }
+    } catch (err) { anotar('updateCard', err); }
+const avatar = document.querySelector('#header_profile img')?.src || '';
+    const img = card.querySelector('img');
+    if (avatar && img.src !== avatar) img.src = avatar;
+    card.querySelector('.x360-card-name').textContent = name;
+    card.hidden = !avatar;
+    card.querySelector('.x360-card-name').hidden = !name;
+    const state = document.querySelector(S('#header_profile .CurrentUserAvatar'))?.classList;
+    const status = state?.contains('ingame') ? 'in-game' : state?.contains('online') ? 'online' : state?.contains('away') ? 'away' : 'offline';
+    const statusEl = card.querySelector('.x360-card-status');
+    if (statusEl) { statusEl.textContent = status; statusEl.dataset.state = status; }
+    const counts = {};
+    try { counts.games = host.collectionStore?.allGamesCollection?.allApps?.length; counts.installed = host.collectionStore?.localGamesCollection?.allApps?.length; } catch (err) { anotar('updateCard', err); }
+    for (const el of card.querySelectorAll('.x360-card-stat')) {
+      const value = counts[el.dataset.stat];
+      el.hidden = !Number.isFinite(value);
+      if (Number.isFinite(value)) el.querySelector('b').textContent = String(value);
+    }
+  }
+  function boot() {
+    const host = window.opener || window;
+    try { if (host.__x360Booted) return; host.__x360Booted = true; } catch { return; }
+    const overlay = document.createElement('div');
+    overlay.id = 'x360-boot';
+    overlay.innerHTML = '<div class="x360-boot-ribbon r1"></div><div class="x360-boot-ribbon r2"></div><div class="x360-boot-ribbon r3"></div>' +
+      '<div class="x360-boot-orb"><img alt="" src="https://steamloopback.host/steaminputglyphs/sc_button_steam.svg"></div>' +
+      '<div class="x360-boot-word">STEAM <span>360</span></div>';
+    document.body.append(overlay);
+    setTimeout(() => sound('x360_launch.wav'), 900);
+    setTimeout(() => overlay.classList.add('x360-boot-out'), 4300);
+    setTimeout(() => overlay.remove(), 5200);
+  }
+  function bladeAt(x, fallback) {
+    let best = fallback, distance = Infinity;
+    [...nav.querySelectorAll('button')].forEach((button, i) => {
+      if (button.dataset.side === 'open') return;
+      const box = button.querySelector('span')?.getBoundingClientRect();
+      if (!box || !box.width) return;
+      const d = Math.abs(box.left + box.width / 2 - x);
+      if (d < distance) { distance = d; best = i; }
+    });
+    return best;
+  }
+  function prewarm() {
+    // las hojas que arma el cargador (style#x360-css-...) ya traen las direcciones completas; las demás no usan imágenes
+    const run = () => {
+      const urls = new Set([BASE + 'blades-assets/blade_top_back.svg']); // (solo la usa animSwitch)
+      for (const st of document.querySelectorAll('style[id^="x360-css-"]')) {
+        for (const m of st.textContent.matchAll(/url\(\s*["']?([^"')]+\.(?:png|svg|webp|jpg))["']?\s*\)/g)) {
+          try { urls.add(new URL(m[1], BASE).href); } catch (err) { anotar('prewarm', err); }
+        }
+      }
+      const keep = (window.__x360Warm ??= []);
+      for (const u of urls) { const im = new Image(); im.decoding = 'async'; im.src = u; keep.push(im); im.decode?.().catch(err => anotar('prewarm', err)); }
+    };
+    (window.requestIdleCallback || (f => setTimeout(f, 3000)))(run, { timeout: 6000 });
+  }
+  function build() {
+    prewarm();
+    nav = document.createElement('nav');
+    nav.id = 'x360-blades';
+    nav.setAttribute('aria-label', 'Dashboard blades');
+    // Fondo animado y bandas de arriba/abajo de la pantalla principal (estilo del tema 0.2.0)
+    const background = document.createElement('div');
+    background.className = 'x360-blade-background';
+    background.setAttribute('aria-hidden', 'true');
+    const bands = document.createElement('div');
+    bands.className = 'x360-bands';
+    bands.setAttribute('aria-hidden', 'true');
+    // relleno de las esquinas de abajo, entre la banda y las blades (blades.css, .x360-bands-fill)
+    const bandsFill = document.createElement('i');
+    bandsFill.className = 'x360-bands-fill';
+    bands.append(bandsFill);
+    // Bandas "de viaje" (blades.css, .x360-band-travel): solo se ven mientras las blades salen o vuelven (data-x360-swap).
+    // Cada banda va en dos mitades que se mueven con el MISMO translate que las blades, así sus puntas quedan pegadas
+    // detrás de ellas (antes la banda se estiraba con scale y la placa de video a veces dejaba el primer cuadro congelado).
+    const travel = document.createElement('i');
+    travel.className = 'x360-band-travel';
+    // cada lado en su mitad de la pantalla (b.bt-l / b.bt-r recortan en el medio: las mitades no se pisan)
+    // .bt-luz: el cristal de abajo aparte, porque suma luz como .x360-bands-fill (blades.css)
+    for (const [w, ks] of [['bt-l', ['bt-tl', 'bt-bl', 'bt-bl bt-luz']], ['bt-r', ['bt-tr', 'bt-br', 'bt-br bt-luz']]]) {
+      const half = document.createElement('b'); half.className = w;
+      for (const k of ks) { const p = document.createElement('i'); p.className = k; half.append(p); }
+      travel.append(half);
+    }
+    bands.append(travel);
+    // capa blanca suave como la de la 360 (el centro se ve "lechoso"): encima del fondo y DEBAJO de las bandas (que son
+    // translúcidas, "gelatinosas"), de las alas plateadas, las blades y el título (blades.css, .x360-haze)
+    const haze = document.createElement('i');
+    haze.className = 'x360-haze';
+    haze.setAttribute('aria-hidden', 'true');
+    const marketTone = document.createElement('i');
+    marketTone.className = 'x360-market-tone';
+    marketTone.setAttribute('aria-hidden', 'true');
+    // copia de la luz del medio y del borde de las barras (content_panel) para los cambios de sección: bandParts. Adentro va
+    // otra .x360-bands para que tome las mismas medidas de cada sección (blades.css, .x360-panel)
+    const panel = document.createElement('div');
+    panel.className = 'x360-panel';
+    panel.setAttribute('aria-hidden', 'true');
+    panel.innerHTML = '<i class="x360-panel-luz"></i><i class="x360-bands"></i>';
+    nav.append(background, marketTone, haze, bands, panel);
+    try { startSwirl(background); } catch (err) { anotar('build', err); }
+    jewel = document.createElement('div');
+    jewel.className = 'x360-jewel';
+    nav.append(jewel);
+    BLADES.forEach((blade, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1; // solo para el mouse: el foco del mando/teclado nunca tiene que quedar acá (ver focusin)
+      const text = document.createElement('span');
+      text.textContent = blade.label;
+      if (blade.label === 'home') button.setAttribute('aria-label', 'Home');
+      button.append(text);
+      button.addEventListener('click', event => go(event.detail ? bladeAt(event.clientX, i) : i));
+      nav.append(button);
+    });
+    nav.addEventListener('mousemove', event => {
+      const hot = event.target?.closest?.('button') ? bladeAt(event.clientX, -1) : -1;
+      [...nav.querySelectorAll('button')].forEach((button, i) => button.toggleAttribute('data-x360-hot', i === hot));
+    });
+    nav.addEventListener('mouseleave', () => nav.querySelectorAll('button[data-x360-hot]').forEach(button => button.removeAttribute('data-x360-hot')));
+    // A veces Steam deja el foco en un botón de las blades (al entrar a System, a la página de un juego, con un clic...).
+    // Ahí Steam ya no le manda el mando a la página: el siguiente LT/RT (o A, flechas) se perdía y la pantalla quedaba
+    // "trabada". Se le devuelve el foco a la navegación de Steam (su último elegido), como si nada.
+    nav.addEventListener('focusin', () => setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || !nav.contains(a)) return;
+      try {
+        const F = (window.opener || window).FocusNavController;
+        const src = F.m_navigationSource?.Value?.eActivationSourceType || 1;
+        if (F.GetActiveNavTree?.()?.m_Root?.BTakeFocus?.(src)) return;
+      } catch (err) { anotar('build', err); }
+      a.blur();
+    }, 0));
+    title = document.createElement('div');
+    title.className = 'x360-title';
+    nav.append(title);
+    buildCard();
+  }

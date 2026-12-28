@@ -1,0 +1,252 @@
+  // Cambio de sección con las animaciones de la 360 (animSwitch).
+  function stopSwitch() {
+    const s = swState; if (!s) return;
+    swState = null;
+    s.timers.forEach(clearTimeout);
+    s.anims.forEach(x => { try { x.cancel(); } catch (err) { anotar('stopSwitch', err); } });
+    s.nodes.forEach(n => { if(n===wipe) wipe=null; n.remove(); });
+    s.railed?.style.removeProperty('--rail');
+    s.borde?.removeAttribute('data-x360-borde');
+    for (const p of ['--x360-wl-tint', '--x360-wr-tint']) nav?.style.removeProperty(p);
+    jewel?.style.removeProperty('background-image');
+    root?.removeAttribute('data-x360-anim');
+    root?.removeAttribute('data-x360-swrun');
+  }
+  function animSwitch(from, to, info) {
+    const A = switchAnim(from, to);
+    if (!A || !info || !nav) return false;
+    const { a, set } = A, len = a.len, right = to > from;
+    const moverIndex = right ? to : from;
+    const sOpen = SLOTS[set].open[moverIndex], sRight = SLOTS[set].right[moverIndex];
+    if (sOpen == null || sRight == null) return false;
+    stopSwitch();
+    const buttons = [...nav.querySelectorAll(':scope > button')];
+    const mover = buttons[moverIndex];
+    if (!mover) return false;
+    const tops0 = buttons.map(b => parseFloat(getComputedStyle(b).top) || 0); // (para el sube y baja, punto 1b)
+    const N = info.N || nav.getBoundingClientRect();
+    const u = N.height / 770;
+    // dónde queda la blade que cruza: una copia invisible en su lugar nuevo
+    const ghost = mover.cloneNode(true);
+    ghost.dataset.side = right ? 'open' : 'right';
+    ghost.style.setProperty('--slot', String(right ? to : BLADES.length - 1 - from));
+    ghost.style.setProperty('--depth', right ? '0' : '1');
+    ghost.style.transition = 'none'; ghost.style.visibility = 'hidden';
+    nav.append(ghost);
+    const end = ghost.getBoundingClientRect();
+    ghost.remove();
+    // las barras ya están en su lugar nuevo: se miden acá, junto con la blade (una sola vez), para el cristal (punto 4)
+    const glassBar = nav.querySelector(':scope > .x360-bands')?.getBoundingClientRect();
+    const glassParts = [...nav.querySelectorAll(':scope > .x360-bands > .x360-band-travel i')].map(el => [el, el.getBoundingClientRect()]);
+    info.end = end; info.endSide = right ? 'open' : 'right';
+    // escena -> pantalla: la x de la escena se lleva a la del tema usando el lugar de salida y de llegada de la blade
+    const t0 = info.start.left - N.left, t1 = end.left - N.left;
+    const s0 = right ? sRight : sOpen, s1 = right ? sOpen : sRight;
+    const k = (t1 - t0) / (s1 - s0);
+    const mapX = x => t0 + (x - s0) * k;
+    const T = len * FR;
+    const state = { timers: [], anims: [], nodes: [] };
+    const labelMetrics = b => {
+      const name=b.querySelector('span'), s=getComputedStyle(name);
+      return {x:parseFloat(s.left),y:parseFloat(s.top),w:Math.max(1,name.offsetWidth),h:Math.max(1,name.scrollHeight)};
+    };
+    const oldLabel=set === '6717' ? null : labelMetrics(buttons[right ? from : to]);
+    swState = state;
+    root.setAttribute('data-x360-anim', '');
+    root.setAttribute('data-x360-nohover', ''); // (lastMouse, arriba)
+    root.removeAttribute('data-x360-band-hide'); // las bandas las maneja white_shine_panel
+    // los momentos se programan cuando arrancan las animaciones (animStart, al final)
+    const pend = [];
+    const at = (f, fn) => pend.push([f, fn]);
+    const run = (el, kfs, opts) => { const x = el.animate(kfs, Object.assign({ duration: T, fill: 'forwards' }, opts)); state.anims.push(x); return x; };
+    const show = (el, r) => { if (r.some(x => x.v.Show != null)) run(el, animFrames(r, len, v => ({ visibility: v.Show === 0 ? 'hidden' : 'visible' }), true)); };
+    // lo mismo con opacidad: la hace la placa de video, así no se atrasa si Steam está ocupado (visibility sí se atrasaba
+    // y la forma seguía a la vista con la blade ya en su lugar)
+    const showO = (el, r) => { if (r.some(x => x.v.Show != null)) run(el, animFrames(r, len, v => ({ opacity: v.Show === 0 ? 0 : 1 }), true)); };
+    // Las tres formas de dashmain.xur comparten una sola trayectoria. Pasar
+    // sus centros al espacio entre las dos pestañas reales, no a las esquinas
+    // de las imágenes (el margen transparente cambia con cada forma).
+    const tws = [];
+    for (const [id, img, off, w] of TWEENS) {
+      const rows = animRows(a, id)?.filter(x => x.v.Show);
+      if (!rows?.length) continue;
+      for (const x of rows) tws.push({f:x.f, img, w, x:x.v.Position[0]+off+w/2});
+    }
+    tws.sort((a,b)=>a.f-b.f);
+    const first=tws[0], last=tws[tws.length-1];
+    const snapAt = state.snapF = last.f + 1;
+    const startCenter = t0 + info.start.width * (right ? .482 : .57);
+    const endCenter = t1 + end.width * (right ? .57 : .482);
+    // Si la primera figura empieza en f1, extenderla a f0 para que nunca
+    // quede un cuadro con el color descubierto. El destino entra en snapAt.
+    const step = (last.x-first.x)/(last.f-first.f);
+    const x0 = first.x - first.f*step, x1 = last.x + step;
+    const travel = [{f:0,x:startCenter}, ...tws.filter(t=>t.f>0).map(t=>({
+      f:t.f, x:startCenter + (t.x-x0)/(x1-x0)*(endCenter-startCenter)
+    })), {f:snapAt,x:endCenter}];
+    for (const [id,img] of TWEENS) {
+      const shape=tws.find(t=>t.img===img);
+      if (!shape) continue;
+      const el=document.createElement('i');
+      el.className='x360-tw';
+      el.style.backgroundImage='url("'+BASE+'imagenes/360/bl-tween-'+img+'.png")';
+      el.style.width=shape.w*u+'px';
+      nav.append(el); state.nodes.push(el);
+      run(el,travel.map(p=>({offset:p.f/snapAt,transform:'translateX('+(p.x-shape.w*u/2)+'px)'})),{duration:snapAt*FR});
+      const rows=animRows(a,id);
+      if (shape===first && first.f>0) rows[0].v.Show=1;
+      showO(el,rows);
+    }
+    if (!right && buttons[from + 1]) {
+      state.borde = buttons[from + 1]; state.borde.setAttribute('data-x360-borde', '');
+      at(snapAt, () => state.borde.removeAttribute('data-x360-borde'));
+    }
+    placeBlades();
+    // La pestaña y su brillo comparten el mismo corte de la GPU. Aunque Steam
+    // se demore en placeBlades, el primer cuadro visible ya tiene su color.
+    const reveal = [{ offset: 0, opacity: 0, easing: 'steps(1, end)' },
+      { offset: Math.min(1, snapAt / len), opacity: 1 }, { offset: 1, opacity: 1 }];
+    run(mover, reveal);
+    const viaHome = from === 1 || to === 1;
+    jewel.getAnimations().forEach(a => a.cancel());
+    jewel.style.setProperty('--slot', String(to));
+    // el color de la pestaña nueva entra de a poco: bladeN_top_jewel, del cuadro 10 al 19 (se veía de golpe al llegar)
+    if (right) run(jewel, [{ offset: 0, opacity: 0 }, { offset: Math.min(1, snapAt / len), opacity: 0 },
+      { offset: Math.min(1, (snapAt + 9) / len), opacity: 1 }, { offset: 1, opacity: 1 }]);
+
+    const depthAnim = new Map(); // blade -> cuánto se corre y con qué tiempos (para el nombre, punto 6)
+    try {
+      let f0 = 0, f1 = snapAt, ez = 'linear', found = false;
+      for (const id of Object.keys(a.t)) {
+        if (found || !/^blade_\d_txt$/.test(id)) continue;
+        const r = animRows(a, id) || [];
+        for (let i = 1; i < r.length && !found; i++) {
+          const p = r[i - 1].v.Position, q = r[i].v.Position;
+          if (!p || !q || Math.abs((r[i - 1].v.Scale?.[0] ?? 1) - (r[i].v.Scale?.[0] ?? 1)) > .05) continue;
+          if (Math.abs(p[1] - q[1]) > 1 && Math.abs(p[0] - q[0]) < 20 && r[i].f > r[i - 1].f) { f0 = r[i - 1].f; f1 = r[i].f; ez = easeOf(r[i - 1].e); found = true; }
+        }
+      }
+      buttons.forEach((b, j) => {
+        if (b === mover || (set === '6717' && j === 0)) return;
+        const dy = tops0[j] - (parseFloat(getComputedStyle(b).top) || 0);
+        if (Math.abs(dy) < .5) return;
+        const o = { duration: Math.max(1, f1 - f0) * FR, delay: f0 * FR, easing: ez, fill: 'backwards' };
+        run(b, [{ translate: `0px ${dy}px` }, { translate: '0px 0px' }], o);
+        depthAnim.set(b, { dy, o });
+      });
+    } catch (err) { anotar('animSwitch', err); }
+    const dx = t0-t1;
+    // El centro óptico del metal abierto está a .57. La máscara RAIL_MID
+    // todavía corta en .383, por lo que se compensa sólo el fondo.
+    const cutCenter = t1 + end.width * (right ? .383 : .482);
+    const curve = travel.map(p=>[p.f/snapAt,(p.x-cutCenter)/dx,'linear']);
+    runWipe(info, {curve, ms:snapAt*FR});
+    // El color viejo debe desaparecer en el mismo cuadro que las formas de viaje.
+    // onfinish sólo limpia el DOM: puede llegar tarde si Steam monta la página.
+    if (wipe && wipe.classList.contains('x360-wipe')) {
+      const oldLayer = wipe;
+      state.nodes.push(oldLayer);
+      run(oldLayer, [
+        {offset:0,opacity:1,easing:'steps(1,end)'},
+        {offset:Math.min(1,snapAt/len),opacity:0},
+        {offset:1,opacity:0}
+      ],{fill:'both'});
+    }
+    // 3) Estela gris de Xbox. En los cruces de Home el frente del
+    // destello sigue el mismo borde que el color, incluso al cambiar de forma.
+    {
+      const r = animRows(a, 'grey_trans_fade');
+      if (r) {
+        const el = document.createElement('i');
+        el.className = 'x360-trail';
+        const p = r.find(x => x.v.Show) || r[0];
+        el.style.top = (p.v.Position?.[1] ?? 0) * u + 'px';
+        el.style.height = (p.v.Height ?? 776) * u + 'px';
+        nav.querySelector(':scope > .x360-bands')?.after(el); state.nodes.push(el);
+        if (viaHome) {
+          // La figura XUI queda entre el fondo y los rieles. Su extremo fijo
+          // se mete bajo la pestaña vecina, no en el hueco que dejó la móvil.
+          // bl-trail.png ya trae el degradado vertical de la escena.
+          const fixed = buttons[right ? moverIndex + 1 : to].getBoundingClientRect();
+          const origin = fixed.left - N.left + fixed.width * (right ? .482 : .383);
+          const trail = x => {
+            const width = Math.max(0, right ? origin - x : x - origin);
+            return { transform: `translateX(${right ? origin - width : origin}px) scaleX(${width / 100})` };
+          };
+          run(el, travel.map(p => ({offset:p.f/snapAt, ...trail(p.x)})), {duration:snapAt*FR});
+          el.style.visibility = 'visible';
+          run(el, animFrames(r, len, v => ({ opacity: v.Opacity ?? 1 })));
+        } else {
+          run(el, animFrames(r, len, v => ({ transform: `translateX(${mapX(v.Position[0])}px) scaleX(${v.Width * k / 100})`, opacity: v.Opacity ?? 1 })));
+          show(el, r);
+        }
+      }
+    }
+    // 4) barras: apagadas mientras viaja la blade, enteras desde el cuadro en que llega (bandBlink); opacity la hace la placa
+    // de video y no se atrasa. El cristal (white_shine_panel) se ve en las mitades de viaje y se estira detrás de la blade:
+    // un extremo queda quieto y el otro va pegado a ella (Position y Width de la escena), con scaleX desde el extremo quieto.
+    root.setAttribute('data-x360-swrun', BLADES[from].label === 'system' ? 'system' : '');
+    for (const [el, o] of bandParts()) run(el, bandBlink(Math.min(1, snapAt / len)), Object.assign({ fill: 'both' }, o));
+    if (glassBar?.width) {
+      const fixed = right ? glassBar.right : glassBar.left;
+      const scales = travel.map(q => ({ offset: Math.min(1, q.f / snapAt), s: Math.max(0, Math.min(1, 1 - Math.abs(q.x - endCenter) / glassBar.width)) }));
+      for (const [el, r] of glassParts) run(el, scales.map(({ offset, s }) => ({ offset, transform: `translateX(${(fixed - r.left - r.width / 2) * (1 - s)}px) scaleX(${s})` })), { duration: snapAt * FR, fill: 'backwards' });
+    }
+    // 5) color de las alas: el viejo se apaga, cambia y el nuevo se prende (cada ala a su tiempo)
+    for (const [id, side] of [['color_highlight_left', 'l'], ['color_highlight_rt', 'r']]) {
+      const r = animRows(a, id); if (!r) continue;
+      const sw = r.find((x, i) => i && x.v.Visual !== r[i - 1].v.Visual);
+      if (sw && info.wingTint) { nav.style.setProperty(`--x360-w${side}-tint`, info.wingTint); at(sw.f, () => nav.style.removeProperty(`--x360-w${side}-tint`)); }
+      if (r.some(x => x.v.Opacity != null)) run(nav, animFrames(r, len, v => ({ [`--x360-w${side}-a`]: v.Opacity ?? 1 })));
+    }
+    // La pestaña ya tiene su geometría final. Su nombre viaja con ella.
+    // Sólo interpolar la diferencia local de tipografía y centrado, una vez.
+    const stationary = buttons[right ? from : to];
+    const depth = depthAnim.get(stationary);
+    const topLayers = bg => {
+      const [color, face] = [bg, TOP_FACE].map(img => {
+        const el = document.createElement('i');
+        el.className = 'x360-tab-tint'; el.style.backgroundImage = img;
+        state.nodes.push(el); return el;
+      });
+      stationary.prepend(color, face);
+      state.railed = stationary; stationary.style.setProperty('--rail', TOP_BACK);
+      at(snapAt, () => { stationary.style.removeProperty('--rail'); color.remove(); face.remove(); });
+      return color;
+    };
+    if (set === '6717') {
+      // dashmain 1To2 / 2To1: blade1_top_face, back, jewel y blade_0_txt
+      // usan la misma escala uniforme. La geometría abierta del tema ya es 1.1.
+      const keys = animRows(a, 'blade1_top_jewel').filter(r => r.v.Show);
+      const openScale = Math.max(...keys.map(r => r.v.Scale[0]));
+      const color = topLayers(right ? info.jewelBg : getComputedStyle(jewel).backgroundImage);
+      run(stationary, animFrames(keys, len, v => ({scale: String(v.Scale[0] / openScale)})));
+      run(color, animFrames(keys, len, v => ({opacity: v.Opacity})));
+      // Hasta la llegada se ve el color de la pista, no otra copia a tamaño final.
+      if (!right) run(jewel, reveal);
+    } else if (depth) {
+      const name = stationary.querySelector('span'), now = labelMetrics(stationary);
+      run(name, [
+        {translate:(oldLabel.x-now.x)+'px '+(oldLabel.y-now.y)+'px',scale:'1 '+oldLabel.h/now.h},
+        {translate:'0px 0px',scale:'1 1'}
+      ], depth.o);
+      if (!right) {
+        run(jewel, [{translate:'0px '+depth.dy+'px'},{translate:'0px 0px'}], depth.o);
+        run(jewel, [{opacity:0},{opacity:1}], {duration:9*FR}); // bladeN_top_jewel: el color entra en los cuadros 0 a 9
+      }
+    }
+    if (right) {
+      if (set !== '6717') {
+        const tint = document.createElement('i');
+        tint.className='x360-tab-tint';
+        tint.style.setProperty('--outgoing-jewel',info.jewelBg || 'none');
+        stationary.prepend(tint); state.nodes.push(tint);
+        run(tint,[{opacity:1},{opacity:0}],{duration:(snapAt-1)*FR});
+      }
+    }
+    at(len, () => { if (swState === state) stopSwitch(); });
+    state.ready = animStart(state.anims);
+    state.ready.then(() => { state.visto = true; });
+    state.ready.then(lag => { for (const [f, fn] of pend) state.timers.push(setTimeout(() => { if (swState === state) { try { fn(); } catch (err) { anotar('animSwitch', err); } } }, Math.max(0, f * FR - lag))); });
+    return true;
+  }

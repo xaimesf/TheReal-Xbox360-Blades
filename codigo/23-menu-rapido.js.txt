@@ -1,0 +1,398 @@
+  const QG_TABS = { 4: ['Quick Settings', 'qg-settings.png'],
+    5: ['Performance', 'qg-performance.png'], 6: ['Help', 'qg-help.svg'] };
+  // Desde Home la pestaña nativa 0 se abre directamente. No es una fila de Shortcuts.
+  let qgRequestNotifications = false, qgDirect = false;
+  function openHomeNotifications() {
+    qgRequestNotifications = true;
+    try { instance().MenuStore.OpenQuickAccessMenu(0); }
+    finally { qgRequestNotifications = false; }
+  }
+  function qgReset(qam) {
+    qam.__qgDirect = qgDirect;
+    qam.toggleAttribute('data-x360-notifications', qgDirect);
+    qam.__qgIn = qam.__qgShown = qgDirect;
+    qam.__qgFocusAt = 0;
+  }
+  const qgId = tab => tab.id.replace('quickaccess_tab_', '');
+  let qgBoundsAt = 0;
+  function qgBounds(doc) {
+    const win = doc.defaultView, W = window.innerWidth, H = window.innerHeight;
+    const GW = Math.ceil(632 * H / 770);
+    if (Math.abs(win.innerWidth - GW) < 2 && Math.abs(win.innerHeight - H) < 2) return;
+    const now = performance.now();
+    if (now - qgBoundsAt < 400) return;
+    qgBoundsAt = now;
+    // como en guideWiden: el hueco se reconoce por la ventana de Steam en sus datos, no solo por la clase; nunca el de una
+    // página de Steam (#Main: la tienda también tiene right 0)
+    phRepair();
+    const ph = [...document.querySelectorAll(S('.ViewPlaceholder, div:empty'))].find(p => !p.closest('#Main') && getComputedStyle(p).right === '0px' && fiberFind(p, q => q?.browser?.SetBounds ? q.browser : null, 4));
+    if (!ph) return;
+    // el hueco igual que la ventanita, por si Steam la vuelve a acomodar según el hueco
+    for (const [k, v] of [['top', '0px'], ['bottom', 'auto'], ['height', H + 'px'], ['width', GW + 'px'], ['transform', 'none']]) ph.style.setProperty(k, v, 'important');
+    const browser = fiberFind(ph, p => p?.browser?.SetBounds ? p.browser : null, 4);
+    try { browser?.SetBounds(W - GW, 0, GW, H); } catch (err) { anotar('qgBounds', err); }
+  }
+  // nodo de navegación del mando de un elemento (para sacarlo de la navegación: esconder con CSS no alcanza)
+  function navNodeOf(el) {
+    try {
+      for (const t of instance()?.m_FocusNavContext?.m_rgGamepadNavigationTrees || []) {
+        if (t?.m_window?.document !== el.ownerDocument) continue;
+        const stack = [t.m_Root];
+        for (let guard = 0; stack.length && guard < 5000; guard++) {
+          const n = stack.pop();
+          if (!n) continue;
+          if (n.m_element === el) return n;
+          if (n.m_element && !n.m_element.contains(el)) continue;
+          stack.push(...(n.m_rgChildren || []));
+        }
+      }
+    } catch (err) { anotar('navNodeOf', err); }
+    return null;
+  }
+  // can = cuándo puede tomar el foco (sin can: nunca). Las filas de la Guía derecha no lo toman mientras se está adentro de una
+  // opción: izquierda/arriba en el contenido iban a la pestaña escondida y la Guía se cerraba y abría sola (pedido 2026-12-11)
+  function qgNoFocus(el, can) {
+    if (el.__x360NoFocus) return;
+    const node = navNodeOf(el);
+    if (!node) return;
+    el.__x360NoFocus = true;
+    const wrap = p => Object.assign({}, p, { fnCanTakeFocus: can || (() => false) });
+    node.m_Properties = wrap(node.m_Properties);
+    const set = node.SetProperties;
+    node.SetProperties = function (p) { return set.call(this, wrap(p)); };
+  }
+  // La guía derecha usa filas propias. Steam no siempre emite los eventos de
+  // sonido del menú nativo. Tocar una sola vez por cambio real, sin sonar al
+  // pintar la primera fila, repetir el foco o reconstruir el panel.
+  let qgAudible = false, qgSoundRow = null;
+  // Steam también pide algunos sonidos nativos (al cerrar espera la animación).
+  // Emparejar sólo una petición nativa con la nuestra, sin frenar dos pasos rápidos.
+  const qgSoundTimes = new Map();
+  const qgNativeSound = {
+    'deck_ui_side_menu_fly_in.wav': 'x360_guide_open.wav',
+    'deck_ui_side_menu_fly_out.wav': 'x360_guide_close.wav',
+    'deck_ui_navigation.wav': 'x360_focus.wav',
+    'deck_ui_tile_scroll.wav': 'x360_focus.wav',
+    'deck_ui_misc_10.wav': 'x360_focus.wav',
+    'deck_ui_tab_transition_01.wav': 'x360_focus.wav',
+    'deck_ui_default_activation.wav': 'x360_select.wav',
+    'deck_ui_misc_01.wav': 'x360_select.wav',
+    'deck_ui_misc_08.wav': 'x360_select.wav'
+  };
+  let qgPlaying = false;
+  function qgDuplicateSound(url) {
+    if (qgPlaying) return false;
+    const name = url.split('?')[0].split('/').pop();
+    const file = qgNativeSound[name] || name;
+    if (!/^x360_(guide_open|guide_close|focus|select|back)\.wav$/.test(file)) return false;
+    const now = performance.now(), prev = qgSoundTimes.get(file);
+    if (prev?.ours && now - prev.at < (file === 'x360_guide_close.wav' ? 550 : 125)) {
+      qgSoundTimes.delete(file);
+      return true;
+    }
+    if (qgAudible) qgSoundTimes.set(file, { at: now, ours: false });
+    return false;
+  }
+  function qgSound(file) {
+    const now = performance.now(), last = qgSoundTimes.get(file);
+    if (last && !last.ours && now - last.at < 80) { qgSoundTimes.delete(file); return; }
+    qgSoundTimes.set(file, { at: now, ours: true });
+    const prev = bypassSwap;
+    qgPlaying = bypassSwap = true;
+    try { sound(file); } finally { bypassSwap = prev; qgPlaying = false; }
+  }
+  function qgAudioState(open) {
+    if (open === qgAudible) return;
+    if (open) { hookAudio(); qgSoundTimes.clear(); }
+    qgAudible = open;
+    qgSoundRow = null;
+    qgSound(open ? 'x360_guide_open.wav' : 'x360_guide_close.wav');
+  }
+  function qgAudioFocus(qam, f) {
+    if (!qgAudible || qam.__qgLeaving || qam.__qgAnim || !f || qam.ownerDocument.visibilityState !== 'visible') return;
+    const row = qam.__qgShown
+      ? (f.closest(S('.AllTabContents .Field')) || f.closest(S('.AllTabContents .Focusable')))
+      : f.closest(S('.Tabs .Tab'));
+    if (!row || row === qgSoundRow) return;
+    if (qgSoundRow?.isConnected) qgSound('x360_focus.wav');
+    qgSoundRow = row;
+  }
+  function qgSetup(qam) {
+    const doc = qam.ownerDocument, win = doc.defaultView;
+    qam.setAttribute('data-x360-qguide', '');
+    qam.style.setProperty('transform', 'none'); // las animaciones pasan por encima; sin ellas, siempre en su lugar
+    for (const k of ['margin-top', 'height', 'max-height', 'top', 'bottom', 'border-radius']) qam.style.removeProperty(k);
+    const panel = doc.createElement('div');
+    panel.className = 'x360-guide x360-qguide';
+    panel.innerHTML = '<div class="x360-guide-body"><div class="x360-guide-top"><b></b></div><div class="x360-qg-title"></div><div class="x360-guide-list"></div><div class="x360-guide-bottom"><div class="x360-guide-col"></div><div class="x360-guide-col x360-guide-right"></div></div></div>';
+    const pics = doc.createElement('div');
+    pics.className = 'x360-guide-pics';
+    const base = doc.createElement('img'); base.alt = ''; base.dataset.k = 'base'; pics.append(base);
+    const frames = doc.createElement('div'); frames.className = 'x360-guide-frames'; pics.append(frames);
+    for (const k of ['no', '2', '3', '4']) { const im = doc.createElement('img'); im.alt = ''; im.dataset.k = k; frames.append(im); }
+    panel.prepend(pics);
+    guideApplySkin(panel);
+    fillHints(panel);
+    qam.append(panel);
+    qgReset(qam);
+    const back = () => {
+      if (qam.__qgDirect) { instance().MenuStore.CloseSideMenus(); return; }
+      qam.__qgIn = false;
+      qam.querySelector(S('.Tabs .Tab.Selected'))?.focus();
+      qgSync(qam);
+    };
+    // B con el mouse: la leyenda de B vuelve a la lista
+    panel.querySelector('.x360-guide-hint[data-btn="B"]')?.addEventListener('click', e => { if (qam.__qgIn) { e.stopPropagation(); back(); } });
+    // Con mouse Steam cambia el foco DOM sin agregar la clase gpfocus.
+    qam.addEventListener('focusin', e => qgAudioFocus(qam, e.target), true);
+    new MutationObserver(() => qgSync(qam)).observe(qam, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // opciones con nombre a la izquierda (guide.css, "[data-x360-rot]"): la marca va antes de pintar
+    const rotulos = () => { for (const f of qam.querySelectorAll(S('.PanelOuterNav .Field'))) { const on = !!f.querySelector(S('.FieldLabel')); if (f.hasAttribute('data-x360-rot') !== on) f.toggleAttribute('data-x360-rot', on); } };
+    new MutationObserver(rotulos).observe(qam, { subtree: true, childList: true }); rotulos();
+    // A en una fila: adentro de esa opción (aunque no tenga nada que elegir, como "No new notifications")
+    qam.addEventListener('vgp_onok', e => { if (e.target?.closest?.(S('.Tabs .Tab'))) { qam.__qgIn = true; qgSync(qam); } }, true);
+    // mouse adentro de una opción: pasar por arriba de una fila la elige (su casilla o botón si tiene; pedido 2026-12-11)
+    qam.addEventListener('pointermove', e => {
+      if (!qam.__qgIn || !qam.__qgShown || !(e.movementX || e.movementY)) return;
+      const row = e.target?.closest?.(S('.AllTabContents :is(.DialogButton, .Field)'));
+      if (!row) return;
+      const leaf = row.matches(S('.DialogButton')) ? row : qgLeaves(qam).find(l => row.contains(l)) || (row.matches(S('.Focusable')) ? row : null);
+      if (leaf && !leaf.classList.contains('gpfocus')) leaf.focus();
+    });
+    // B adentro de una opción: a la lista (sin cerrar el menú)
+    // (en el documento y no en qam: en una opción sin nada que elegir, como "No new notifications", el foco no queda adentro
+    // de qam y B / Esc no pasaban por acá: no se podía salir; 2026-12-11)
+    doc.addEventListener('vgp_oncancel', e => { if (!qam.isConnected || !qam.__qgIn) return; e.stopPropagation(); e.preventDefault(); back(); }, true);
+    doc.addEventListener('keydown', e => { if (e.key !== 'Escape' || !qam.isConnected || !qam.__qgIn) return; e.stopPropagation(); e.preventDefault(); back(); }, true);
+    let opening = 0;
+    const enter = () => {
+      const epoch = ++opening;
+      qam.removeAttribute('data-x360-qg-wait');
+      if (!qam.isConnected || doc.visibilityState !== 'visible') return;
+      guideApplySkin(panel);
+      for (const a of qam.getAnimations({ subtree: true })) if (a.id === 'x360-qg' || a.id === 'x360-qg-in') a.cancel();
+      qgClearOut(qam);
+      qam.__qgAnim = false;
+      qgReset(qam);
+      qgSync(qam);
+      const slide = [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }];
+      if (!qam.__qgDirect) {
+        qam.animate(slide, { duration: 250, easing: 'cubic-bezier(.2, .7, .3, 1)', id: 'x360-qg-in' });
+        return;
+      }
+      // Al despertar, el reloj de esta ventana puede saltar toda la primera entrada.
+      // Esperar dos cuadros como en buildGuide, con la guía aún fuera de pantalla.
+      qam.setAttribute('data-x360-qg-wait', '');
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        if (epoch !== opening || !qam.isConnected || qam.__qgLeaving || doc.visibilityState !== 'visible') return;
+        qam.removeAttribute('data-x360-qg-wait');
+        qam.animate(slide, { duration: 483, easing: 'cubic-bezier(0, 0, .58, 1)', id: 'x360-qg-in' });
+        for (const el of [panel.querySelector('.x360-guide-body'), qam.querySelector(S('.PanelOuterNav'))]) {
+          el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 217, delay: 500, fill: 'backwards', id: 'x360-qg' });
+        }
+      }));
+    };
+    doc.addEventListener('visibilitychange', enter);
+    // Steam puede crear la ventana ya visible en la primera apertura.
+    if (qgDirect && doc.visibilityState === 'visible') enter();
+  }
+  // lo que se puede elegir adentro de una opción: lo más chico que toma el foco (casilla, botón, fila); sin nada, el panel
+  function qgLeaves(qam) {
+    const box = qam.querySelector(S('.AllTabContents .TabGroupPanel'));
+    if (!box) return [];
+    const all = [...box.querySelectorAll(S('.Focusable'))].filter(e => e.getClientRects().length && !e.querySelector(S('.Focusable')));
+    return all.length ? all : [box];
+  }
+  function qgFocusContent(qam) {
+    const now = performance.now();
+    if (now - (qam.__qgFocusAt || 0) < 300) return;
+    qam.__qgFocusAt = now;
+    qgLeaves(qam)[0]?.focus();
+  }
+  function qgSync(qam) {
+    const panel = qam.querySelector(':scope > .x360-qguide');
+    if (!panel) return;
+    const f = qam.querySelector('.gpfocus');
+    if (f !== qam.__qgF) {
+      const prev = qam.__qgF;
+      qam.__qgF = f;
+      if (!qam.__qgIn && f && qam.querySelector(S('.AllTabContents'))?.contains(f)) { qam.querySelector(S('.Tabs .Tab.Selected'))?.focus(); return; }
+    }
+    // adentro y ya mostrado, con el foco todavía en la fila (clic con el mouse, abrir directo): el foco va a lo primero del contenido
+    if (qam.__qgIn && qam.__qgShown && !qam.__qgAnim && (!f || f.closest(S('.Tabs')))) qgFocusContent(qam);
+    // cambiar de lista a una opción (o volver) es como la Guía de la izquierda con Power: la de la derecha se va y entra
+    // otra (x360-mb-in: .483 s, lo de adentro aparece a los .5 s en .217 s); mientras, se sigue viendo lo anterior
+    if (qam.__qgShown === undefined) qam.__qgShown = !!qam.__qgIn;
+    if (!!qam.__qgIn !== qam.__qgShown && !qam.__qgAnim) qgSwap(qam);
+    qgAudioFocus(qam, f || qam.ownerDocument.activeElement);
+    const sel = qam.querySelector(S('.Tabs .Tab.Selected'));
+    const title = panel.querySelector('.x360-qg-title'), name = qam.__qgDirect ? 'Notifications' : (sel && QG_TABS[qgId(sel)]?.[0]) || '';
+    if (qam.__qgShown && title.textContent !== name) title.textContent = name;
+    const mode = qam.__qgShown ? 'content' : 'list';
+    if (qam.dataset.x360Qg !== mode) qam.dataset.x360Qg = mode;
+    let k = 'no';
+    [...panel.querySelectorAll('.x360-guide-row')].forEach((row, i) => {
+      const on = !!row.__item && (row.__item.classList.contains('gpfocus') || (!f && row.__item === qam.ownerDocument.activeElement));
+      if (on) k = String(i + 2); // Tres filas centrales, sin desplazar la textura de la Guía.
+      if (on !== row.hasAttribute('data-focus')) row.toggleAttribute('data-focus', on);
+    });
+    for (const im of panel.querySelectorAll('.x360-guide-pics img')) if (im.classList.contains('on') !== (im.dataset.k === k)) im.classList.toggle('on', im.dataset.k === k);
+  }
+  // las salidas (hacia la derecha, fill forwards) se guardan: una animación terminada que se queda puesta NO aparece en
+  // getAnimations() y dejaba la Guía corrida afuera al volver a abrirla (solo se veía el oscurecido). Se sacan con esto.
+  function qgClearOut(qam) { try { qam.__qgOutA?.cancel(); } catch (err) { anotar('qgClearOut', err); } qam.__qgOutA = null; }
+  function qgKeepOut(qam, a) { qgClearOut(qam); qam.__qgOutA = a; }
+  function qgSwap(qam) {
+    const panel = qam.querySelector(':scope > .x360-qguide');
+    qam.__qgAnim = true;
+    qgSoundRow = null;
+    if (qgAudible) qgSound(qam.__qgIn ? 'x360_select.wav' : 'x360_back.wav');
+    const done = () => { qam.__qgAnim = false; qgSync(qam); };
+    const out = qam.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], { duration: 250, easing: 'cubic-bezier(.42, 0, 1, 1)', fill: 'forwards', id: 'x360-qg' });
+    qgKeepOut(qam, out);
+    out.finished.then(() => {
+      qam.__qgShown = !!qam.__qgIn;
+      qam.__qgAnim = 'in';
+      qgSync(qam);
+      const inn = qam.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], { duration: 483, easing: 'cubic-bezier(0, 0, .58, 1)', fill: 'backwards', id: 'x360-qg' });
+      out.cancel();
+      for (const el of [panel.querySelector('.x360-guide-body'), panel.querySelector('.x360-guide-frames'), qam.__qgShown ? qam.querySelector(S('.PanelOuterNav')) : null]) {
+        el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 217, delay: 500, fill: 'backwards', id: 'x360-qg' });
+      }
+      inn.finished.then(done, done);
+    }, done);
+  }
+  function qgOpenEl() {
+    for (const doc of allDocs()) {
+      try { const q = doc.querySelector('#QuickAccess-Menu[data-x360-qguide]'); if (q && doc.visibilityState === 'visible') return q; } catch (err) { anotar('qgOpenEl', err); }
+    }
+    return null;
+  }
+  // salida de la Guía derecha (250 ms hacia la derecha) y después then(); con seguro por si la animación no termina
+  // (ventana oculta: su reloj se frena) y para que nunca quede corrida afuera si Steam no la llega a cerrar
+  function qgLeave(qam, then) {
+    qam.__qgLeaving = true;
+    qgAudioState(false);
+    const win = qam.ownerDocument.defaultView;
+    let ran = false;
+    const go = () => {
+      if (ran) return;
+      ran = true;
+      qam.__qgLeaving = false;
+      qam.__qgLeftAt = performance.now(); // Steam la cierra recién ahora (su salida dura 200 ms): el vigía no la vuelve a poner
+      try { then(); } catch (err) { anotar('qgLeave', err); }
+      win.setTimeout(() => { if (qam.ownerDocument.visibilityState === 'visible' && !qam.__qgLeaving) qgClearOut(qam); }, 800);
+    };
+    for (const a of qam.getAnimations()) if (a.id === 'x360-qg') a.cancel();
+    qgClearOut(qam);
+    const out = qam.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], { duration: 250, easing: 'cubic-bezier(.42, 0, 1, 1)', fill: 'forwards', id: 'x360-qg' });
+    qgKeepOut(qam, out);
+    out.finished.then(go, go);
+    setTimeout(go, 450);
+  }
+  function guideLeave(menu, then) {
+    if (!menu || menu.__gLeaving) return;
+    menu.__gLeaving = true;
+    menu.removeAttribute('data-x360-open');
+    // La salida empieza ahora. qgSound descarta el fly_out que Steam pide al terminar.
+    hookAudio();
+    qgSound('x360_guide_close.wav');
+    let ran = false;
+    const go = () => {
+      if (ran) return;
+      ran = true;
+      menu.__gLeaving = false;
+      try { then(); } catch (err) { anotar('guideLeave', err); }
+      try { centerDialogs(); } catch (err) { anotar('guideLeave', err); }
+    };
+    // en un juego el reloj es el de su ventana: el de Big Picture, tapado, va a 1 por segundo
+    (menu.__gInst?.BrowserWindow || window).setTimeout(go, 310);
+  }
+  let qgFriendsOk = false;
+  function qgHookMenu() {
+    let ms = null;
+    try { ms = instance()?.MenuStore; } catch (err) { anotar('qgHookMenu', err); }
+    if (!ms || ms.__x360Qg || typeof ms.OpenSideMenu !== 'function') return;
+    const orig = ms.OpenSideMenu;
+    try {
+      ms.OpenSideMenu = function (D, ...rest) {
+        if (D === 1) {
+          try { guideWiden(true); } catch (err) { anotar('qgHookMenu', err); }
+          requestAnimationFrame(() => { try { guideWiden(true); styleGuide(); } catch (err) { anotar('qgHookMenu', err); } });
+        }
+        if (D === 0 && this.m_eOpenSideMenu === 1) {
+          const gmenu = guideMenu();
+          if (gmenu?.__gLeaving) return;
+          if (gmenu && gmenu.ownerDocument.visibilityState === 'visible') {
+            guideLeave(gmenu, () => { if (this.m_eOpenSideMenu === 1) orig.call(this, D, ...rest); });
+            return;
+          }
+        }
+        if (D === 2 && this.m_eQuickAccessTab === 3 && !qgFriendsOk) {
+          try { this.SetQuickAccessTab?.(0); } catch (err) { anotar('qgHookMenu', err); }
+          // recién creado un chat de grupo: se queda en Friends, en la pestaña Groups
+          if (performance.now() - grupoCreado < 15000 && currentPath() === FRIENDS_PATH && friendsSwitch) { grupoCreado = -1e6; friendsSwitch(2); return; }
+          guideClickAt = performance.now();
+          // en Big Picture siempre: A.Navigation va a la ventana activa, que con un juego abierto puede ser la del juego
+          subEnter(() => { friendsTab = 0; instance().Navigate(FRIENDS_PATH); friendsSwitch?.(0); }, false, true);
+          return;
+        }
+        if (D === 2) {
+          qgDirect = qgRequestNotifications || !!document.activeElement?.closest?.('#header [data-x360-ico="bell-360.svg"]');
+          if (qgDirect) this.SetQuickAccessTab(0);
+          else if (!QG_TABS[this.m_eQuickAccessTab] && !qgFriendsOk) this.SetQuickAccessTab(4);
+          if (this.m_eOpenSideMenu === 1) {
+            const gmenu = guideMenu();
+            if (gmenu?.__gLeaving) return;
+            if (gmenu && gmenu.ownerDocument.visibilityState === 'visible') {
+              guideLeave(gmenu, () => { const r = orig.call(this, D, ...rest); qgAudioState(true); return r; });
+              return;
+            }
+          }
+        }
+        const qam = D === 1 && this.m_eOpenSideMenu === 2 ? qgOpenEl() : null;
+        if (!qam || qam.__qgLeaving) {
+          const result = orig.call(this, D, ...rest);
+          if (D === 2) qgAudioState(true);
+          return result;
+        }
+        qgLeave(qam, () => orig.call(this, D, ...rest));
+      };
+      const origClose = ms.CloseSideMenus;
+      if (typeof origClose === 'function') ms.CloseSideMenus = function (...a) {
+        const qam = this.m_eOpenSideMenu === 2 ? qgOpenEl() : null;
+        if (qam?.__qgLeaving) return;
+        if (qam) { qgLeave(qam, () => { if (this.m_eOpenSideMenu === 2) { origClose.apply(this, a); try { centerDialogs(); } catch (err) { anotar('qgHookMenu', err); } } }); return; }
+        const gmenu = this.m_eOpenSideMenu === 1 ? guideMenu() : null;
+        if (gmenu?.__gLeaving) return;
+        if (gmenu && gmenu.ownerDocument.visibilityState === 'visible') {
+          guideLeave(gmenu, () => { if (this.m_eOpenSideMenu === 1) { origClose.apply(this, a); try { centerDialogs(); } catch (err) { anotar('qgHookMenu', err); } } });
+          return;
+        }
+        const r = origClose.apply(this, a);
+        try { centerDialogs(); } catch (err) { anotar('qgHookMenu', err); }
+        return r;
+      };
+      ms.__x360Qg = true;
+    } catch (err) { anotar('qgHookMenu', err); }
+  }
+  let qgWatchAt = 0, qgRetry = 0;
+  function qgWatch() {
+    let ms = null;
+    try { ms = instance()?.MenuStore; } catch (err) { anotar('qgWatch', err); }
+    const reset = () => { qgWatchAt = 0; qgRetry = 0; };
+    if (ms && ms.m_eOpenSideMenu !== 2) qgAudioState(false);
+    if (!ms || ms.m_eOpenSideMenu !== 2 || document.visibilityState !== 'visible') return reset();
+    if (!qgAudible) {
+      const menu = qgOpenEl();
+      if (menu && !menu.__qgLeaving) qgAudioState(true);
+    }
+    if (allDocs().some(d => d !== document && d.visibilityState === 'visible' && d.querySelector('#QuickAccess-Menu'))) return reset();
+    const now = performance.now();
+    if (!qgWatchAt) { qgWatchAt = now; return; }
+    if (now - qgWatchAt < 1200) return;
+    qgWatchAt = now;
+    const tab = ms.m_eQuickAccessTab;
+    try { ms.CloseSideMenus(); } catch (err) { anotar('qgWatch', err); }
+    if (!qgRetry++) { try { ms.OpenQuickAccessMenu(tab); } catch (err) { anotar('qgWatch', err); } } else reset();
+  }

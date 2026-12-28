@@ -1,0 +1,366 @@
+  // Sonidos de las blades, cambio con L2/R2 (go) y corte de color (runWipe).
+  // Durante un cambio de pestaña, el primer sonido que haga Steam se reemplaza por el de LT/RT
+  // y los demás se descartan; si Steam no hace ninguno, suena el nuestro igual.
+  let soundSwap = null, bypassSwap = false, aPressAt = 0;
+  // Los sonidos de moverse (stick, cruceta, teclado, final de lista) nunca se tocan, ni durante el cambio de pestaña.
+  const MOVE_SOUNDS = /(deck_ui_navigation|deck_ui_misc_10|deck_ui_tile_scroll|bumper_end|deck_ui_typing|deck_ui_slider|x360_focus|x360_inactive|x360_key)\.wav/;
+  function hookAudio() {
+    let manager;
+    try { manager = ((window.opener || window).SteamUIStore || window.SteamUIStore)?.GamepadUIAudio?.AudioPlaybackManager; } catch { return; }
+    if (!manager || typeof manager.PlayAudioURL !== 'function') return;
+    // el filtro va guardado en el administrador (que vive en SharedJSContext): si Steam crea de nuevo la ventana de Big
+    // Picture, la ventana nueva pone el suyo y el reemplazo de sonidos de LT/RT sigue andando
+    manager.__x360Filter = url => {
+      if (typeof url === 'string' && qgDuplicateSound(url)) return null;
+      // (2026-12-18, "en System los sonidos se escuchan 2 veces") A sobre una sección de System (y otras listas): Steam toca el
+      // de moverse (el foco pasa a la derecha) y selectFallback sumaba Select. En la 360 con A suena solo Select.
+      // 400 ms: con el clic del mouse Steam lo toca ~210 ms después (arma la página nueva antes); si Select ya sonó, este
+      // queda como Select y audio.js no lo repite
+      if (typeof url === 'string' && performance.now() - aPressAt < 400 &&/(deck_ui_navigation|deck_ui_misc_10|deck_ui_tile_scroll)\.wav/.test(url)) {
+        aPressAt = 0; const [path, query] = url.split('?');
+        url = path.slice(0, path.lastIndexOf('/') + 1) + 'x360_select.wav' + (query ? '?' + query : '');
+      }
+      // 3er nivel de la 1888 (juego abierto desde una pantalla interna y vuelta): 3rdLevelOpen / 3rdLevelClose en el mismo
+      // momento en que Steam toca el suyo (cuadro 0 de NOpenFull / NCloseFull)
+      if (typeof url === 'string' && root && !root.hasAttribute('data-x360-off')) {
+        const l3 = /deck_ui_into_game_detail\.wav/.test(url) && root.hasAttribute('data-x360-l2') ? 'x360_open3.wav'
+          : /deck_ui_out_of_game_detail\.wav/.test(url) && root.hasAttribute('data-x360-l3') ? 'x360_close3.wav' : '';
+        // el de Steam sigue (audio.js lo cambia por btn_Select / btn_Back) y suena también el del 3er nivel
+        if (l3) { const prev = bypassSwap; bypassSwap = true; try { sound(l3); } finally { bypassSwap = prev; } return url; }
+      }
+      if (!bypassSwap && soundSwap && performance.now() < soundSwap.until && typeof url === 'string' && !MOVE_SOUNDS.test(url)) {
+        if (soundSwap.played) return null;
+        soundSwap.played = true;
+        const [path, query] = url.split('?');
+        url = path.slice(0, path.lastIndexOf('/') + 1) + soundSwap.file + (query ? '?' + query : '');
+      }
+      return url;
+    };
+    if (manager.__x360BladeHook) return;
+    // igual al de audio.js (el que llegue primero lo pone): filtro de acá y después los sonidos precargados de audio.js
+    const play = manager.PlayAudioURL;
+    manager.PlayAudioURL = function (url, ...options) {
+      let f = null; try { f = manager.__x360Filter; } catch (err) { anotar('hookAudio', err); }
+      if (f) { try { const u = f(url); if (u === null) return; url = u; } catch (err) { anotar('hookAudio', err); } }
+      let p = null; try { p = manager.__x360Play; } catch (err) { anotar('hookAudio', err); }
+      if (p) { try { const r = p(url); if (r) return r; } catch (err) { anotar('hookAudio', err); } }
+      return play.call(this, url, ...options);
+    };
+    manager.__x360BladeHook = true;
+  }
+  // Abrir / cerrar una pantalla: en la 360 suena el botón (btn_Select con A, btn_Back con B) y encima el de la escena
+  // (2nd/3rdLevelOpen/Close). Suenan los dos ya; el de Steam de ese mismo toque se descarta (si llegó antes, no se repite).
+  function levelSound(file) {
+    hookAudio();
+    const action = /open/i.test(file) ? 'x360_select.wav' : 'x360_back.wav';
+    let last = 0; try { last = (window.opener || window).__x360Last?.[action] || 0; } catch (err) { anotar('levelSound', err); }
+    soundSwap = { file, until: performance.now() + 450, played: true };
+    bypassSwap = true;
+    try { if (Date.now() - last > 350) sound(action); sound(file); } finally { bypassSwap = false; }
+  }
+  function bladeSound(file) {
+    hookAudio();
+    soundSwap = { file, until: performance.now() + 450, played: false };
+    setTimeout(() => {
+      if (!soundSwap || soundSwap.played) return;
+      soundSwap.played = true;
+      bypassSwap = true;
+      try { sound(file); } finally { bypassSwap = false; }
+    }, 120);
+  }
+  // En la 360 todo botón suena btn_Select al apretarlo. Los del tema (opciones de las blades, Played Games, listas...) no le
+  // piden sonido a Steam: si al toque nadie hizo sonar nada (Steam, abrir pantalla, la Guía), suena Select. A del mando o
+  // clic del mouse; el mismo sonido dos veces juntas suena una sola (audio.js).
+  function selectFallback() {
+    if (!root || root.hasAttribute('data-x360-off')) return;
+    try { if (qgAudible) return; } catch { return; }
+    const at = Date.now();
+    setTimeout(() => {
+      let any = 0; try { any = (window.opener || window).__x360LastAny || 0; } catch (err) { anotar('selectFallback', err); }
+      if (any >= at - 30) return;
+      bypassSwap = true;
+      try { sound('x360_select.wav'); } finally { bypassSwap = false; }
+    }, 40);
+  }
+  window.addEventListener('vgp_onbuttondown', event => {
+    if (event.detail?.button === 1 && !event.detail?.is_repeat) { aPressAt = performance.now(); selectFallback(); }
+  }, true);
+  // con el mouse igual: el clic en una sección de System hacía sonar el de moverse (Steam, al pasar el foco) y Select juntos
+  document.addEventListener('pointerdown', event => { if (event.isTrusted && event.button === 0) aPressAt = performance.now(); }, true);
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || !event.detail || event.button !== 0) return;
+    const t = event.target;
+    if (!t?.closest || t.closest('#x360-blades button')) return; // las blades tienen su sonido
+    if (t.closest(S('.Focusable, button, a, [role="button"], [tabindex]'))) selectFallback();
+  }, true);
+  let pendingUntil = 0, target = -1, navTimer = 0;
+  // mientras se mueven las blades (cambio, abrir, cerrar) los timers que miden la pantalla esperan: cada medida obliga a
+  // recalcular todo en el medio de la animación y era lo que la trababa (medido 2026-12-09)
+  let animBusyUntil = 0, lastGoAt = -1e9;
+  const animBusy = () => performance.now() < animBusyUntil;
+  const LEVELS = '#Main > *, #Main > * > *, #Main > * > * > *';
+  const isBig = el => el.getElementsByTagName('*').length > 20;
+  function go(index) {
+    index = Math.max(0, Math.min(BLADES.length - 1, index));
+    const from = target >= 0 ? target : active;
+    if (index === from || !root) return;
+    const inst = instance();
+    if (!inst?.Navigate) return;
+    const blade = BLADES[index];
+    const direction = index > from ? 'right' : 'left';
+    // Al cambiar de blade, Marketplace empieza en Spotlight. Al volver con
+    // B de la tienda se conserva la selección de MarketPage.
+    if (blade.path === MARKET_HUB) hubSels[MARKET_HUB] = 0;
+    const showBlade = () => {
+      if (blade.path === MARKET_HUB) {
+        // Steam puede haber puesto el foco dentro de la página, en el banner
+        // derecho. Corregirlo una vez al mostrarla, también si sigue montada.
+        document.querySelector(S('#Main .x360-market:not(.TopLevelTransition.Exit *) .xk-tile'))?.focus();
+      }
+      slide(direction);
+    };
+    target = index;
+    setLoading(false); // la de una pantalla anterior que todavía cargaba
+    const goAt = performance.now();
+    pendingUntil = goAt + 2000;
+    animBusyUntil = goAt + 700;
+    const before = [...document.querySelectorAll(LEVELS)].filter(isBig);
+    const beforeSet = new Set(before);
+    // sonidos de la 360 (Blade_Sounds: BladeSwitch de la blade a la que vas; Blink_Sounds: BladeLand cuando llega)
+    const sw = switchAnim(from, index);
+    let swIn = null;
+    if (sw) { try { swIn = tabIn(sw, from, index); } catch (err) { anotar('go', err); } }
+    root.dataset.x360Dir = direction;
+    root.dataset.x360Leaving = direction;
+    // el título se va y vuelve con el contenido (es parte del TabN); también saltando varias blades: aparecía solo, a mitad de viaje
+    root.setAttribute('data-x360-in', '');
+    // LT/RT desde un juego: las blades vuelven ya, cada una directo a su lugar nuevo
+    if (root.hasAttribute('data-x360-detail')) { returning = true; root.removeAttribute('data-x360-detail'); stop2(); root.removeAttribute('data-x360-l2'); root.removeAttribute('data-x360-l3'); root.removeAttribute('data-x360-full'); }
+    select(index, true);
+    // los sonidos después de armar la animación: los que no son del cuadro 0 se cuentan desde que arranca (animStart)
+    let played = false;
+    if (sw) { try { played = animSounds(sw.a, /^(Blade|Blink)_Sounds$/, swState?.ready); } catch (err) { anotar('go', err); } }
+    if (!played) bladeSound(direction === 'right' ? SOUND_RIGHT : SOUND_LEFT);
+    // Si tocás LT/RT varias veces seguidas, Steam solo carga la pestaña donde te quedás
+    // (las blades y el color se mueven igual en cada toque); así no carga 4 páginas de golpe.
+    clearTimeout(navTimer);
+    const quick = goAt - lastGoAt > 700;
+    lastGoAt = goAt;
+    const doNav = () => {
+      if (target !== index) return;
+      // volviste a la pestaña en la que ya estabas: no hay nada que cargar
+      const alreadyHere = bladeForPath(currentPath()) === index;
+      if (alreadyHere && blade.path !== HOME_HUB) {
+        setLoading(false);
+        target = -1;
+        if (root) delete root.dataset.x360Leaving;
+        showBlade();
+        return;
+      }
+      // Al invertir rápido en Home se conserva la página, pero se respeta el aterrizaje del rótulo.
+      if (!alreadyHere) {
+        if (blade.web && inst.NavigateToSteamWeb) inst.NavigateToSteamWeb(blade.web);
+        else inst.Navigate(blade.path);
+      }
+      if (blade.path === '/settings') sysFocus(index);
+      const started = performance.now();
+      let freshSince = 0;
+      // como la 360: el contenido nuevo aparece recién cuando la blade terminó de cruzar (~.2s desde el LT/RT) + un toque
+      // con animaciones de la 360: cuando su TabN empieza a aparecer (1888: cuadro 25 = 417ms, en 67ms,
+      // marketplace, 6717: cuadro 11-12). Si no, 200ms como antes.
+      let revealAt = goAt + (swIn ? swIn.at : 200);
+      const swS = swIn && swState;
+      if (swS?.ready) {
+        const r0 = revealAt;
+        revealAt = Infinity;
+        // tocando LT/RT seguido (!quick): apenas la blade se ve llegada (~250 ms; la cola de la animación es casi quieta). Antes
+        // se esperaba el final entero y quedaba ~0,5 s vacía con su color (grabación 2026-12-12)
+        const tabAt = quick ? Math.max(swIn.at, ((swS.snapF || 0) + 3) * FR) : 250;
+        // (con el startTime de la animación: el aviso de ready llega hasta 50 ms tarde)
+        swS.ready.then(lag => { revealAt = (swS.anims.find(y => y.startTime != null)?.startTime ?? performance.now() - lag) + tabAt; }, () => { revealAt = r0; });
+      } else if (!swIn && bandSlide?.anims[0]) {
+        // saltando varias blades: también después de las barras, contado desde que la animación arranca de verdad
+        const r0 = goAt + 700;
+        revealAt = Infinity;
+        bandSlide.anims[0].ready.then(() => { revealAt = performance.now() + SLIDE_MS + 50; }, () => { revealAt = r0; });
+        setTimeout(() => { if (revealAt === Infinity) revealAt = r0; }, 700);
+      }
+      const reveal = () => {
+        if (target !== index) return;
+        if (revealAt === Infinity) { setTimeout(reveal, 16); return; }
+        const wait = Math.max(0, revealAt - performance.now());
+        // con las animaciones de la 360 la pantalla nueva se arma ya, invisible, y su fundido espera lo que falta (animation-delay):
+        // si se armaba recién en ese momento, llegaba 50-100 ms tarde
+        if (wait && !(swIn && wait < 300)) { setTimeout(reveal, wait); return; }
+        setLoading(false);
+        target = -1;
+        if (root) {
+          delete root.dataset.x360Leaving;
+          if (root.hasAttribute('data-x360-in')) { root.style.setProperty('--x360-in-ms', Math.round(swIn?.dur ?? 100) + 'ms'); root.style.setProperty('--x360-in-delay', Math.round(wait) + 'ms'); root.setAttribute('data-x360-in', ''); }
+        }
+        showBlade();
+        // la espera se cuenta desde el cuadro en que Chrome arranca el fundido, y Steam lo atrasa 50-100 ms: se corrige en el
+        // primer cuadro para que caiga en revealAt (si ese momento ya pasó, arranca ahí y el fundido se ve entero igual)
+        // los botones de abajo, recién cuando el contenido ya está (video de la consola); ver startFootFade
+        if (swIn) {
+          const foot = Math.max(performance.now(), revealAt) + swIn.dur;
+          footFadeStart = foot - SLIDE_MS - 50;
+          setTimeout(() => { try { arrangeFooter(); } catch (err) { anotar('go', err); } }, foot - performance.now() + 20);
+        }
+        if (swIn && wait) requestAnimationFrame(() => { try {
+          const start = Math.max(document.timeline.currentTime, revealAt) - wait;
+          for (const an of document.getAnimations()) if (an.animationName === 'x360-fadein' && an.playState !== 'finished') an.startTime = start;
+        } catch (err) { anotar('go', err); } });
+      };
+      (function wait() {
+        if (target !== index) return;
+        const now = performance.now();
+        // Home/Games/Media son la misma pantalla (HubPage) con otro contenido: Steam no arma nada nuevo, así que no hay
+        // "fresh"; está lista cuando la pantalla dice que es la de esta blade (antes esperaba 1,5 s de más)
+        if ((HUB_PATHS.includes(blade.path) || blade.path === MARKET_HUB) &&
+            document.querySelector('#Main .x360-hub[data-hub="' + blade.path.split('/').pop() + S('"]:not(.TopLevelTransition.Exit *)'))) return reveal();
+        const fresh = [...document.querySelectorAll(LEVELS)].filter(el => !beforeSet.has(el) && isBig(el));
+        const web = blade.web && document.querySelector(S('#Main .BrowserContainer'));
+        if (fresh.length || web) {
+          if (!freshSince) freshSince = now;
+          // la pantalla que Steam está sacando (TopLevelTransition Exit) ya no se ve (blades.css): no hay que esperarla
+          const leftovers = before.filter(el => el.isConnected && !el.closest?.(S('.TopLevelTransition.Exit')) && !fresh.some(f => el.contains(f) || f.contains(el)));
+          if (!leftovers.length || now - freshSince > 600) return reveal();
+        }
+        if (now - started > 1500) return reveal();
+        if (now - goAt > 400) setLoading(true); // tarda: la animación de carga de la 360 (aparece con demora en blades.css)
+        requestAnimationFrame(wait);
+      })();
+    };
+    const ready = swState?.ready;
+    // (con la ventana escondida las animaciones no arrancan nunca: a los 250 ms se pide igual)
+    const afterStart = wait => {
+      if (!ready) return doNav();
+      let done = false;
+      const fire = ms => { if (done) return; done = true; navTimer = setTimeout(doNav, ms); };
+      const guard = setTimeout(() => fire(wait), 250);
+      ready.then(lag => requestAnimationFrame(() => { clearTimeout(guard); fire(Math.max(0, wait - lag)); }), () => { clearTimeout(guard); fire(0); });
+    };
+    afterStart(quick ? 0 : 200);
+  }
+  // Cambio de blade como en la 360: el borde entre el color viejo y el nuevo va pegado a la blade que se mueve
+  // y tiene su misma curva (si fuera una línea recta asomaría de un lado o del otro de la blade).
+  // La blade y el borde hacen el mismo recorrido, con la misma duración y la misma curva de velocidad.
+  // Solo se anima `transform` (lo hace la placa de video), así no se traba mientras Steam carga la página.
+  const SLIDE_EASE = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
+  // borde de cada blade (x, y de 0 a 1), sacado de blade_grey_cut.svg (borde izquierdo) y blade_grey_rt.svg (línea del medio)
+  const RAIL_MID = {
+    open: '0.129,0.000 0.144,0.010 0.155,0.021 0.166,0.031 0.180,0.042 0.191,0.052 0.203,0.062 0.214,0.073 0.221,0.083 0.232,0.094 0.243,0.104 0.250,0.115 0.261,0.125 0.269,0.135 0.276,0.146 0.283,0.156 0.291,0.167 0.298,0.177 0.305,0.188 0.313,0.198 0.320,0.208 0.324,0.219 0.331,0.229 0.339,0.240 0.342,0.250 0.346,0.260 0.350,0.271 0.357,0.281 0.361,0.292 0.364,0.302 0.368,0.312 0.372,0.323 0.372,0.333 0.375,0.344 0.379,0.354 0.379,0.365 0.383,0.375 0.383,0.385 0.383,0.396 0.386,0.406 0.386,0.417 0.386,0.427 0.386,0.438 0.386,0.448 0.386,0.458 0.386,0.469 0.383,0.479 0.383,0.490 0.383,0.500 0.379,0.510 0.379,0.521 0.375,0.531 0.372,0.542 0.372,0.552 0.368,0.562 0.364,0.573 0.361,0.583 0.357,0.594 0.350,0.604 0.346,0.615 0.342,0.625 0.335,0.635 0.331,0.646 0.324,0.656 0.320,0.667 0.313,0.677 0.305,0.688 0.298,0.698 0.291,0.708 0.283,0.719 0.276,0.729 0.269,0.740 0.261,0.750 0.250,0.760 0.243,0.771 0.232,0.781 0.221,0.792 0.210,0.802 0.203,0.812 0.188,0.823 0.180,0.833 0.166,0.844 0.155,0.854 0.144,0.865 0.129,0.875 0.118,0.885 0.103,0.896 0.089,0.906 0.074,0.917 0.320,0.927 0.305,0.938 0.291,0.948 0.272,0.958 0.258,0.969 0.239,0.979 0.239,0.990 0.239,1.000',
+    right: '0.691,0.000 0.671,0.021 0.651,0.042 0.631,0.062 0.616,0.083 0.597,0.104 0.583,0.125 0.570,0.146 0.557,0.167 0.544,0.188 0.533,0.208 0.524,0.229 0.515,0.250 0.507,0.271 0.500,0.292 0.494,0.312 0.489,0.333 0.485,0.354 0.482,0.375 0.480,0.396 0.478,0.417 0.478,0.438 0.478,0.458 0.480,0.479 0.482,0.500 0.485,0.521 0.489,0.542 0.496,0.562 0.500,0.583 0.507,0.604 0.515,0.625 0.526,0.646 0.535,0.667 0.546,0.688 0.559,0.708 0.570,0.729 0.585,0.750 0.599,0.771 0.616,0.792 0.634,0.812 0.653,0.833 0.671,0.854 0.693,0.875 0.715,0.896 0.739,0.917 0.653,0.938 0.676,0.958 0.706,0.979 0.706,1.000',
+  };
+  const railMask = (side, fill) => {
+    const pts = RAIL_MID[side];
+    const edge = fill === 'left' ? 'M0,0 L' + pts + ' L0,1 Z' : 'M1,0 L' + pts + ' L1,1 Z';
+    return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="' + edge + '"/></svg>') + '")';
+  };
+  let wipe = null;
+  function prepareWipe(index) {
+    if (!nav || !root || active < 0 || index === active) return null;
+    const buttons = [...nav.querySelectorAll(':scope > button')];
+    const dir = index > active ? 'right' : 'left';
+    // derecha: la blade nueva viaja hacia la izquierda y el color viejo queda a su izquierda.
+    // izquierda: la blade de al lado de la nueva viaja hacia la derecha y el color viejo queda a su derecha.
+    const tab = buttons[dir === 'right' ? index : index + 1];
+    if (!tab) return null;
+    const cs = getComputedStyle(root);
+    const colors = ['--x360-bg-light', '--x360-bg-mid', '--x360-bg-dark'].map(v => [v, cs.getPropertyValue(v)]);
+    // para animSwitch: el brillo y el color de las alas de la blade vieja (url relativas -> completas: van en estilo en línea)
+    const wingTint = cs.getPropertyValue('--x360-wing-tint').trim().replace(/url\((["']?)(?![a-z]+:)/gi, 'url($1' + BASE);
+    let jewelBg = ''; try { jewelBg = getComputedStyle(jewel).backgroundImage; } catch (err) { anotar('prepareWipe', err); }
+    return { dir, tab, colors, wingTint, jewelBg, market: root.dataset.blade === '5', N: nav.getBoundingClientRect(), start: tab.getBoundingClientRect() };
+  }
+  // curve (animSwitch): [[momento 0..1, cuánto le falta 1..0, aceleración], ...] y ms = duración, sacados de la escena
+  function runWipe(info, curve) {
+    if (!info) return;
+    const background = nav.querySelector(':scope > .x360-blade-background');
+    if (!background) return;
+    const N = info.N || nav.getBoundingClientRect();
+    const start = info.start || info.tab.getBoundingClientRect(); // donde arranca (medido antes de mover nada)
+    // dónde va a terminar la blade: una copia invisible sin animación
+    let end = info.end; // animSwitch ya lo midió (la blade todavía no está en su lugar nuevo)
+    if (!end) {
+      const ghost = info.tab.cloneNode(true);
+      ghost.style.transition = 'none';
+      ghost.style.visibility = 'hidden';
+      nav.append(ghost);
+      end = ghost.getBoundingClientRect();
+      ghost.remove();
+    }
+    const side = (info.endSide || info.tab.dataset.side) === 'right' ? 'right' : 'open';
+    if (wipe) { wipe.getAnimations?.({ subtree: true }).forEach(x => x.cancel()); wipe.remove(); }
+    const holder = document.createElement('div'); // queda quieto del tamaño de la pantalla y recorta
+    holder.className = 'x360-wipe';
+    holder.setAttribute('aria-hidden', 'true');
+    const old = document.createElement('div'); // se mueve con la blade
+    old.className = 'x360-wipe-move';
+    holder.append(old);
+    const inner = document.createElement('div');
+    inner.className = 'x360-wipe-in';
+    for (const [v, val] of info.colors) inner.style.setProperty(v, val);
+    const ripples = document.createElement('div');
+    ripples.className = 'x360-blade-background';
+    swirlSnap(ripples);
+    inner.append(ripples);
+    old.append(inner);
+    // forma del color viejo, armada en el lugar final de la blade: un rectángulo hasta la blade + la curva de la blade
+    // la caja de afuera es 3 veces más ancha que la pantalla (una pantalla de cada lado), así sus bordes
+    // nunca entran en la pantalla mientras se mueve; la de adentro queda justo sobre la pantalla.
+    const W = N.width;
+    old.style.setProperty('left', -W + 'px'); old.style.width = 3 * W + 'px'; old.style.setProperty('right', 'auto');
+    inner.style.setProperty('left', W + 'px'); inner.style.width = W + 'px'; inner.style.setProperty('right', 'auto');
+    const bx = end.left - N.left + W, by = end.top - N.top, bw = end.width, bh = end.height;
+    const fill = info.dir === 'right' ? 'left' : 'right';
+    const solid = 'linear-gradient(#000, #000)';
+    const masks = [solid, railMask(side, fill)];
+    // el rectángulo se mete 2px debajo de la curva: borde con borde dejaban una raya semitransparente de 1px (foto 2026-12-10)
+    const sizes = [(fill === 'left' ? Math.max(0, bx + 2) : Math.max(0, 3 * W - bx - bw + 2)) + 'px 100%', bw + 'px ' + bh + 'px'];
+    const spots = [(fill === 'left' ? '0px' : (bx + bw - 2) + 'px') + ' 0px', bx + 'px ' + by + 'px'];
+    for (const pre of ['', '-webkit-']) {
+      old.style.setProperty(pre + 'mask-image', masks.join(', '));
+      old.style.setProperty(pre + 'mask-size', sizes.join(', '));
+      old.style.setProperty(pre + 'mask-position', spots.join(', '));
+      old.style.setProperty(pre + 'mask-repeat', 'no-repeat');
+    }
+    old.style.setProperty('mask-composite', 'add');
+    mountWipe(background, holder, inner, info);
+    inner.querySelector('.x360-market-tone')?.classList.add('x360-sin-barras'); // el fondo que se va, sin sus barras
+    wipe = holder;
+    const dx = start.left - end.left; // la forma arranca corrida lo mismo que la blade y llega a 0
+    const timing = curve ? { duration: curve.ms, fill: 'forwards' } : { duration: SLIDE_MS, easing: SLIDE_EASE, fill: 'forwards' };
+    const kf = sign => curve ? curve.curve.map(([o, q, e]) => ({ offset: o, easing: e, transform: `translateX(${sign * dx * q}px)` }))
+      : [{ transform: `translateX(${sign * dx}px)` }, { transform: 'translateX(0px)' }];
+    // La curva y el riel final comparten el reloj de la escena.
+    const outer = old.animate(kf(1), timing);
+    inner.animate(kf(-1), timing);
+    const clean = () => { holder.remove(); if (wipe === holder) wipe = null; };
+    outer.oncancel = clean;
+    if (!curve || !swState) {
+      holder.animate([{opacity:1,easing:'steps(1,end)'},{opacity:0}],{duration:timing.duration,fill:'both'});
+      outer.onfinish = clean;
+    }
+  }
+  let slideTimer;
+  function hideContent() {
+    root.dataset.x360Slide = 'out';
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => { if (root?.dataset.x360Slide === 'out') delete root.dataset.x360Slide; }, 1200);
+  }
+  function slide(direction) {
+    root.dataset.x360Slide = direction;
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => {
+      if (root) delete root.dataset.x360Slide;
+      try { window.dispatchEvent(new Event('resize')); } catch (err) { anotar('slide', err); }
+    }, 420);
+  }
+  function sound(file) {
+    try {
+      const store = (window.opener || window).SteamUIStore || window.SteamUIStore;
+      store?.GamepadUIAudio?.AudioPlaybackManager?.PlayAudioURL?.('/sounds/' + file);
+    } catch (err) { anotar('sound', err); }
+  }

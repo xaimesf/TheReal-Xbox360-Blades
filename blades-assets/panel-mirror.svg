@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 136 1090" preserveAspectRatio="none">
+  <!-- Caja de la pestaña abierta en panorámico. CSS la refleja alrededor
+       del eje de las barras. g12 de blade_grey_cut en unidades del tema. -->
+  <defs>
+    <radialGradient id="edge" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"
+        gradientTransform="translate(-198.65658 476.43531) scale(342.5 978.61469)">
+      <stop offset=".8314" stop-color="#0f0f0f" stop-opacity="0"/>
+      <stop offset=".8902" stop-color="#0f0f0f" stop-opacity=".098"/>
+      <stop offset=".9059" stop-color="#232323" stop-opacity=".7843"/>
+      <stop offset=".9176" stop-color="#0f0f0f" stop-opacity=".2941"/>
+      <stop offset=".9686" stop-color="#0f0f0f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"
+        gradientTransform="translate(-198.6688 476.439) scale(342.5024 978.602)">
+      <stop offset=".72" stop-color="#0f0f0f" stop-opacity="0"/>
+      <stop offset=".74" stop-color="#0f0f0f" stop-opacity=".07059"/>
+      <stop offset=".77" stop-color="#0f0f0f" stop-opacity="0"/>
+      <stop offset=".81" stop-color="#0f0f0f" stop-opacity=".01961"/>
+      <stop offset=".86" stop-color="#0f0f0f" stop-opacity=".03922"/>
+      <stop offset=".89" stop-color="#0f0f0f" stop-opacity=".12549"/>
+      <stop offset=".902" stop-color="#0f0f0f" stop-opacity=".29804"/>
+      <stop offset=".915" stop-color="#0f0f0f" stop-opacity=".25098"/>
+      <stop offset=".935" stop-color="#0f0f0f" stop-opacity=".18824"/>
+      <stop offset=".956" stop-color="#0f0f0f" stop-opacity=".08235"/>
+      <stop offset=".975" stop-color="#0f0f0f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="panel" gradientUnits="userSpaceOnUse" x2="0" y1="169" y2="777">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".05098684" stop-color="white"/>
+      <stop offset=".94901316" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="center"><path fill="url(#panel)" d="M0 0H136V1090H0Z"/></mask>
+  </defs>
+  <path fill="url(#edge)" d="M0 0H136V1090H0Z"/>
+  <path fill="url(#shade)" mask="url(#center)" d="M0 0H136V1090H0Z"/>
+</svg>

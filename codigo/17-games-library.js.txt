@@ -1,0 +1,460 @@
+  // Pestañas de Games Library, buscador y ficha de un juego (makeStrip, tabSwap, arribaSubir).
+  // La búsqueda de arriba solo se ve en Home (blades.css), pero la navegación de Steam no mira si algo se ve: con el mando,
+  // arriba desde el menú de Games mandaba el foco a la búsqueda invisible y ahí arriba/abajo/A hacían cosas que no se veían.
+  // Se le agrega al nodo de navegación de la búsqueda la condición fnCanTakeFocus (solo en Home). Steam la vuelve a poner
+  // con SetProperties al redibujar: se envuelve también eso. Se busca una vez por cada <input> nuevo.
+  let searchGuarded = null;
+  // el perfil de arriba a la derecha va escondido (blades.css; ya está en los menús de Home/Games/Media): tampoco se
+  // puede elegir con el mando (Steam no mira si se ve), salvo con el tema apagado
+  let avatarGuarded = null;
+  function guardAvatar() {
+    const item = document.querySelector(S('#header .CurrentUserAvatar'))?.closest(S('.HeaderItem'));
+    if (!item || item === avatarGuarded) return;
+    const node = navNodeFor(item);
+    if (!node) return;
+    avatarGuarded = item;
+    if (node.__x360Guard) return;
+    node.__x360Guard = true;
+    const can = () => !root || root.hasAttribute('data-x360-off');
+    const wrap = p => Object.assign({}, p, { fnCanTakeFocus: (...a) => can() && (!p?.fnCanTakeFocus || p.fnCanTakeFocus(...a)) });
+    node.m_Properties = wrap(node.m_Properties);
+    const set = node.SetProperties;
+    node.SetProperties = function (p) { return set.call(this, wrap(p)); };
+  }
+  function navNodeFor(el) {
+    const F = (window.opener || window).FocusNavController;
+    try {
+      for (const ctx of F.m_rgAllContexts || []) for (const t of ctx.m_rgGamepadNavigationTrees || []) {
+        if (t.m_ID !== 'GamepadUI_Full_Root') continue;
+        for (let n = t.m_Root, d = 0; n && d < 14; d++) {
+          if (n.m_element === el) return n;
+          n = (n.m_rgChildren || []).find(c => c.m_element?.contains(el));
+        }
+      }
+    } catch (err) { anotar('navNodeFor', err); }
+    return null;
+  }
+  function guardSearch() {
+    try { guardAvatar(); } catch (err) { anotar('guardSearch', err); }
+    const input = document.querySelector(S('#header .SearchAndTitleContainer input'));
+    if (!input || input === searchGuarded) return;
+    const F = (window.opener || window).FocusNavController;
+    let node = null;
+    try {
+      for (const ctx of F.m_rgAllContexts || []) for (const t of ctx.m_rgGamepadNavigationTrees || []) {
+        if (node || t.m_ID !== 'GamepadUI_Full_Root') continue;
+        for (let n = t.m_Root, d = 0; n && d < 12 && !node; d++) {
+          if (n.m_element === input) { node = n; break; }
+          n = (n.m_rgChildren || []).find(c => c.m_element?.contains(input));
+        }
+      }
+    } catch (err) { anotar('guardSearch', err); }
+    if (!node) return;
+    searchGuarded = input;
+    if (node.__x360Guard) return;
+    node.__x360Guard = true;
+    const can = () => !root || root.hasAttribute('data-x360-off') || (root.dataset.blade === '1' && !root.hasAttribute('data-x360-sub') && !fotoAbierta());
+    const wrap = p => Object.assign({}, p, { fnCanTakeFocus: (...a) => can() && (!p?.fnCanTakeFocus || p.fnCanTakeFocus(...a)) });
+    node.m_Properties = wrap(node.m_Properties);
+    const set = node.SetProperties;
+    node.SetProperties = function (p) { return set.call(this, wrap(p)); };
+  }
+  // pestañas de Games: índice de la elegida (para saber de qué lado entra la nueva) y animación de la lista (blades.css,
+  // data-x360-tab = right/left). La lista se vuelve a mirar mientras Steam cambia de pestaña (la nueva tarda en estar).
+  let glTabIdx = -1, tabTimer = 0;
+  function tabIndex() {
+    const tabs = [...document.querySelectorAll(S('#Main .TabHeaderRowWrapper .Tab'))];
+    return tabs.findIndex(t => t.matches(S('.Selected')));
+  }
+  // Una sola pista para todas las categorías de Games Library. Al cruzar
+  // el extremo, cambiar de vuelta sin cambiar la posición que se ve.
+  function makeStrip(host, onPick) {
+    const doc = host.ownerDocument, el = doc.createElement('div'), track = doc.createElement('div');
+    el.className = 'x360-strip';
+    track.className = 'x360-strip-track';
+    el.append(track);
+    host.append(el);
+    let names = [], selected = -1, focus = -1, slot = 0, motion;
+    const at = i => track.children[(names.length === 1 ? 0 : 2 * names.length) + i];
+    const paint = () => {
+      for (const tab of track.children) {
+        tab.classList.toggle('sel', tab === at(selected));
+        tab.classList.toggle('focus', focus >= 0 && tab === at(focus));
+      }
+    };
+    const shift = x => 'translateX(' + x + 'px)';
+    const place = (index, dir = 0, animate = false) => {
+      const n = names.length;
+      if (!n || index < 0 || index >= n) return;
+      // Medir antes de cancelar: otra pulsación puede llegar a mitad de un paso.
+      const origin = track.getBoundingClientRect().left;
+      const target = slot - (at(index).getBoundingClientRect().left - origin);
+      let start = origin - el.getBoundingClientRect().left;
+      if (animate) {
+        const d = index - selected;
+        const wrap = dir ? dir * d < 0 : Math.abs(d) > n / 2;
+        if (wrap) {
+          const cycle = at(n).getBoundingClientRect().left - at(0).getBoundingClientRect().left;
+          start -= Math.sign(d) * cycle;
+        }
+      }
+      motion?.cancel();
+      track.style.transform = shift(target);
+      selected = index;
+      paint();
+      if (animate && Math.abs(start - target) > .5) {
+        motion = track.animate([{transform:shift(start)}, {transform:shift(target)}],
+          {duration:200, easing:'cubic-bezier(.25,.6,.3,1)'});
+        // Contar desde la pulsación aunque montar la pestaña retrase el siguiente cuadro.
+        if (doc.timeline.currentTime != null) motion.startTime = doc.timeline.currentTime;
+      }
+    };
+    return {
+      el,
+      set(list, index, dir) {
+        if (!list.length || index < 0 || index >= list.length) return false;
+        if (list.length !== names.length || list.some((name,i) => name !== names[i])) {
+          names = list.slice();
+          const cells = doc.createDocumentFragment();
+          // Dos vueltas de margen para las pulsaciones seguidas en cada sentido.
+          for (let j = 0; j < (names.length === 1 ? 1 : 5); j++) {
+            names.forEach((name,i) => {
+              const tab = doc.createElement('span');
+              tab.className = 'x360-strip-tab';
+              tab.textContent = name;
+              if (names.length > 1 && j !== 2) tab.setAttribute('aria-hidden','true');
+              tab.addEventListener('click', () => {
+                const d = tab.getBoundingClientRect().left - at(selected).getBoundingClientRect().left;
+                onPick(i, Math.sign(d));
+              });
+              cells.append(tab);
+            });
+          }
+          track.replaceChildren(cells);
+          place(index);
+          return true;
+        }
+        if (index === selected) return false;
+        place(index, dir, true);
+        return true;
+      },
+      setSlot(x) {
+        x = Math.round(x);
+        if (x !== slot) { slot = x; place(selected); }
+      },
+      setFocus(i) { if (i !== focus) { focus = i; paint(); } },
+      remeasure() { place(selected); },
+    };
+  }
+
+  // Games Library: la franja de Steam queda invisible (sigue ahí para el mando) y encima va la del tema
+  const libStrips = new WeakMap();
+  // Y en la lista abre la tienda. X mantiene el filtro y el teclado conserva F4.
+  window.addEventListener('vgp_onbuttondown', e => {
+    if (e.detail?.button !== 4 || !root?.hasAttribute('data-x360-list') || !GAMELIB.test(currentPath()) ||
+        !e.target?.closest?.(S('#Main .GamepadLibrary')) || root.hasAttribute('data-x360-off')) return;
+    e.stopPropagation();
+    if (!e.detail.is_repeat) hubW().MILLENNIUM_API.Navigation.NavigateToSteamWeb(STORE);
+  }, true);
+  let libTabDir = 0, libTabDirAt = 0, libPendingIdx = -1, libPendingAt = 0, libBumperUntil = 0, libFocusTimer = 0, libFocusGen = 0;
+  function libTabNames(w) {
+    return [...w.querySelectorAll(S('.Tab'))].map(t => {
+      const c = t.querySelector(S('.TabCount'));
+      return (t.textContent || '').replace(c?.textContent || '', '').trim();
+    });
+  }
+  function libTabsAlign() {
+    const w = document.querySelector(S('#Main .GamepadLibrary .TabHeaderRowWrapper'));
+    const strip = w && libStrips.get(w);
+    const main = document.getElementById('Main');
+    if (!strip || !main) return;
+    const tabs = [...w.querySelectorAll(S('.Tab'))];
+    const pad = parseFloat(getComputedStyle(strip.el).getPropertyValue('--strip-pad')) || 20;
+    strip.setSlot(main.getBoundingClientRect().left + 16 - pad - strip.el.getBoundingClientRect().left);
+    const now = performance.now();
+    const sel = tabs.findIndex(t => t.matches(S('.Selected')));
+    const dir = (now - libTabDirAt < 650) ? libTabDir : 0;
+    // Steam puede publicar una pestaña anterior mientras resuelve la última pulsación.
+    if (sel === libPendingIdx || libPendingIdx < 0 || now - libPendingAt >= 450) {
+      strip.set(libTabNames(w), sel, dir);
+      if (sel >= 0 && strip.activeIndex !== sel) {
+        strip.activeIndex = sel;
+        gpUpdate();
+      }
+      libTabDir = 0; libPendingIdx = -1;
+    }
+    const rawFocus = tabs.findIndex(t => t.classList.contains('gpfocus'));
+    const focus = now < libBumperUntil ? -1 : rawFocus;
+    strip.setFocus(focus);
+    if (strip.onTabs !== (focus >= 0)) {
+      strip.onTabs = focus >= 0;
+      gpUpdate();
+    }
+  }
+  function libTabsWatch() {
+    const w = document.querySelector(S('#Main .GamepadLibrary .TabHeaderRowWrapper'));
+    if (!w) return;
+    // Steam puede retirar la cabecera antes que la lista o reutilizarla al volver.
+    const old = root.querySelector(':scope > #x360-library-tabs');
+    if (old && old !== libStrips.get(w)?.el) old.remove();
+    if (!libStrips.has(w)) {
+      const strip = makeStrip(root, (i, dir) => {
+        const now = performance.now();
+        libTabDir = dir; libTabDirAt = now; libPendingIdx = i; libPendingAt = now; libBumperUntil = now + 260;
+        w.querySelectorAll(S('.Tab'))[i]?.click();
+        libFocusList();
+      });
+      strip.el.id = 'x360-library-tabs';
+      libStrips.set(w, strip);
+      w.setAttribute('data-x360-strip', '');
+      new MutationObserver(() => libTabsAlign()).observe(w.querySelector(S('.TabRow')) || w, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+      new ResizeObserver(() => { libTabsAlign(); strip.remeasure(); }).observe(w);
+      if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => strip.remeasure());
+    } else if (!libStrips.get(w).el.isConnected) {
+      root.append(libStrips.get(w).el);
+      libStrips.get(w).remeasure();
+    }
+    libTabsAlign();
+  }
+  // LB/RB en la biblioteca: siempre en bucle (de la última a la primera y al revés), como la 360
+  window.addEventListener('vgp_onbuttondown', event => {
+    const b = event.detail?.button;
+    if (!root?.hasAttribute('data-x360-gamelib')) return;
+    if ((b === 9 || b === 11 || b === 12) && libBumperUntil) {
+      libBumperUntil = 0;
+      requestAnimationFrame(() => { try { libTabsAlign(); } catch (err) { anotar('17-games-library', err); } });
+      return;
+    }
+    if (b !== 5 && b !== 6) return;
+    if (!event.target?.closest?.(S('#Main .GamepadLibrary'))) return;
+    const w = document.querySelector(S('#Main .GamepadLibrary .TabHeaderRowWrapper'));
+    const tabs = w ? [...w.querySelectorAll(S('.Tab'))] : [];
+    const i = tabs.findIndex(t => t.matches(S('.Selected')));
+    if (i < 0 || !tabs.length) return;
+    event.stopPropagation();
+    const now = performance.now();
+    const base = (libPendingIdx >= 0 && now - libPendingAt < 450) ? libPendingIdx : i;
+    const dir = b === 6 ? 1 : -1;
+    const next = (base + dir + tabs.length) % tabs.length;
+    const wasOnTabs = tabs.some(t => t.classList.contains('gpfocus')) && now >= libBumperUntil;
+    libTabDir = dir; libTabDirAt = now; libPendingIdx = next; libPendingAt = now;
+    if (!wasOnTabs) libBumperUntil = now + 260;
+    // Iniciar el movimiento con el botón, antes del trabajo de Steam al montar
+    // la grilla. Al confirmar la pestaña, set() conserva el paso en curso.
+    libStrips.get(w)?.set(libTabNames(w), next, dir);
+    tabs[next].click();
+    libFocusList();
+  }, true);
+  // el clic en la pestaña deja el foco de Steam en la franja: vuelve al primer juego (o tarjeta en Collections)
+  function libFocusCollection(t0, gen) {
+    const now = performance.now();
+    if (gen !== libFocusGen || now - t0 > 350 || !root?.hasAttribute('data-x360-gamelib') || currentPath() !== '/library/tab/Collections') return;
+    if (!document.activeElement?.closest?.(S('#Main .GamepadLibrary .TabHeaderRowWrapper'))) return;
+    const card = document.querySelector(S('#Main .GamepadLibrary .CollectionContents .Collection'));
+    if (card) { card.focus(); return; }
+    setTimeout(() => { try { libFocusCollection(t0, gen); } catch (err) { anotar('libFocusCollection', err); } }, 40);
+  }
+  function libFocusList() {
+    clearTimeout(libFocusTimer);
+    const gen = ++libFocusGen;
+    libFocusTimer = setTimeout(() => {
+      try {
+        if (gen !== libFocusGen) return;
+        if (currentPath() === '/library/tab/Collections') libFocusCollection(performance.now(), gen);
+        else glFocusFirst(performance.now(), 0, gen);
+      } catch (err) { anotar('libFocusList', err); }
+    }, 60);
+  }
+  function tabSwap(dir) {
+    if (!root) return;
+    root.removeAttribute('data-x360-tab');
+    void root.offsetWidth; // reinicia la animación si se cambia de pestaña rápido
+    root.setAttribute('data-x360-tab', dir);
+    clearTimeout(tabTimer);
+    tabTimer = setTimeout(() => root?.removeAttribute('data-x360-tab'), 470);
+    const change = tabTimer;
+    for (const ms of [60, 160, 260]) setTimeout(() => {
+      if (change === tabTimer && root?.hasAttribute('data-x360-gamelib')) try { gpUpdate(); } catch (err) { anotar('tabSwap', err); }
+    }, ms);
+  }
+  // mientras se mantiene arriba/abajo en la lista, el foco no cambia (queda en el desplazamiento rápido de Steam) pero la
+  // letra sí: se vuelve a mirar en cada repetición del mando
+  window.addEventListener('vgp_onbuttondown', event => {
+    const b = event.detail?.button;
+    if ((b !== 9 && b !== 10) || !root?.hasAttribute('data-x360-gamelib')) return;
+    setTimeout(() => requestAnimationFrame(() => { try { gpUpdate(); } catch (err) { anotar('17-games-library', err); } }), 30);
+  }, true);
+  // B en la lista de Games vuelve al menú de una (Steam usaba la primera B para subir a las pestañas y deseleccionaba el
+  // juego). Solo si la B sale de la biblioteca: en menús, Sort By, búsqueda, etc. B sigue haciendo lo de siempre.
+  window.addEventListener('vgp_onbuttondown', event => {
+    if (event.detail?.button !== 2 || !root || root.hasAttribute('data-x360-off')) return;
+    if (!GAMELIB.test(currentPath()) || !event.target?.closest?.(S('#Main .GamepadLibrary'))) return;
+    event.stopPropagation();
+    // la lista y su barra se esconden ya: si no, Steam cambiaba los botones de abajo un cuadro antes de que se fuera la lista
+    try { subSwap(); } catch (err) { anotar('17-games-library', err); }
+    // siempre esta ventana: el NavigateBack de Millennium usa la activa, que a veces es la del juego
+    try { const i = instance(); if (typeof i.NavigateBack === 'function') i.NavigateBack(); else i.m_history.goBack(); } catch (err) { anotar('17-games-library', err); }
+  }, true);
+  let tabsHold = false, tabsClampUntil = 0;
+  const scrollTopDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+  function tabsScroll(sc, top) {
+    if (!scrollTopDesc) return;
+    tabsClampUntil = performance.now() + 900;
+    if (!sc.__x360Clamp) {
+      sc.__x360Clamp = true;
+      Object.defineProperty(sc, 'scrollTop', { configurable: true, get() { return scrollTopDesc.get.call(this); },
+        set(v) { if (tabsHold && performance.now() < tabsClampUntil) return; scrollTopDesc.set.call(this, v); } });
+    }
+    // el scrollTo suave de Steam también pasa por scrollTop (lo bloquearía la traba): se anima a mano, 0,3 s, sin la traba
+    const from = scrollTopDesc.get.call(sc), id = (sc.__x360Anim = (sc.__x360Anim || 0) + 1);
+    let t0 = 0;
+    const step = now => {
+      if (sc.__x360Anim !== id || !tabsHold) return;
+      if (!t0) t0 = now;
+      const k = Math.min(1, (now - t0) / 300), e = 1 - Math.pow(1 - k, 3);
+      try { scrollTopDesc.set.call(sc, from + (top - from) * e); } catch (err) { anotar('tabsScroll', err); }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  document.addEventListener('focusin', e => {
+    if (!root?.hasAttribute('data-x360-detail')) { tabsHold = false; return; }
+    const t = e.target, from = e.relatedTarget;
+    const bar = t?.closest?.(S('.TabHeaderRowWrapper'));
+    if (!bar) {
+      tabsHold = false;
+      // Steam se acuerda de lo último elegido adentro de la pestaña y desde Play saltaba directo ahí (sin pasar por la
+      // barra): si se viene de arriba de la barra al contenido de abajo, el foco va primero a la pestaña elegida
+      const tb = from && document.querySelector('#Main ' + S('.TabHeaderRowWrapper'));
+      if (tb && !tb.contains(from) && t?.isConnected) {
+        const b = tb.getBoundingClientRect();
+        if (from.getBoundingClientRect().bottom <= b.top + 1 && t.getBoundingClientRect().top >= b.bottom - 1) {
+          const tab = tb.querySelector('[role="tab"][aria-selected="true"]') || tb.querySelector('[role="tab"]');
+          if (tab) setTimeout(() => { try { tab.focus(); } catch (err) { anotar('17-games-library', err); } }, 0);
+        }
+      }
+      return;
+    }
+    tabsArriba(bar);
+  }, true);
+  function tabsArriba(bar) {
+    const zona = bar.closest(S('.AppDetailsContainer')), sc = zona?.closest(S('.ScrollContainer'));
+    if (!sc) return;
+    tabsHold = true;
+    tabsScroll(sc, sc.scrollTop + zona.getBoundingClientRect().top - sc.getBoundingClientRect().top);
+  }
+  // con el mouse, por si la pestaña ya tenía el foco
+  document.addEventListener('click', e => {
+    const bar = e.target?.closest?.(S('.AppDetailsRoot .TabHeaderRowWrapper .Tab'))?.closest(S('.TabHeaderRowWrapper'));
+    if (bar && root?.hasAttribute('data-x360-detail') && !root.hasAttribute('data-x360-off')) tabsArriba(bar);
+  }, true);
+
+  let arriba = null; // { el, off } nodo registrado en la navegación de Steam
+  function arribaNodo(el) { // árbol principal y nodo más chico que contiene a el
+    const F = (window.opener || window).FocusNavController;
+    for (const ctx of F.m_rgAllContexts || []) for (const tree of ctx.m_rgGamepadNavigationTrees || []) {
+      if (tree.m_ID !== 'GamepadUI_Full_Root') continue;
+      let node = null;
+      for (let n = tree.m_Root, d = 0; n && d < 40; d++) { node = n; n = (n.m_rgChildren || []).find(c => c.m_element !== el && c.m_element?.contains(el)); }
+      if (node) return { tree, node };
+    }
+    return null;
+  }
+  function arribaFicha(btn) { // la ficha a la que pertenece el botón
+    let p = btn.parentElement;
+    while (p && p.id !== 'Main' && !p.querySelector(S('.AppDetailsRoot'))) p = p.parentElement;
+    return p && p.id !== 'Main' ? p : null;
+  }
+  function arribaRegistrar() {
+    if (arriba && !arriba.el.isConnected) { try { arriba.off(); } catch (err) { anotar('arribaRegistrar', err); } arriba = null; }
+    if (!root?.hasAttribute('data-x360-detail')) return;
+    const btn = [...document.querySelectorAll(S('#Main .ScrollToTopButton'))].pop(), el = btn?.firstElementChild;
+    if (!el || arriba?.el === el || !arribaFicha(btn)) return;
+    if (arriba) { try { arriba.off(); } catch (err) { anotar('arribaRegistrar', err); } arriba = null; }
+    const at = arribaNodo(btn);
+    if (!at?.node?.m_element?.contains(btn)) return;
+    const node = at.tree.CreateNode(at.node, null);
+    node.SetProperties({ focusable: true, noFocusRing: true, actionDescriptionMap: {1: el.textContent},
+      // desde la barra de pestañas no: con el contenido todavía sin cargar, "abajo" caía en el botón y la lista se iba al final
+      fnCanTakeFocus: () => btn.isConnected && btn.matches(S('.Visible')) && !root.hasAttribute('data-x360-off') && !document.activeElement?.closest(S('.TabHeaderRowWrapper')) });
+    el.tabIndex = -1;
+    const ok = e => { e.stopPropagation(); el.click(); };
+    el.addEventListener('vgp_onok', ok);
+    // al llegar al botón la lista termina de bajar (blades.css le deja lugar abajo): no tapa lo último
+    const fondo = () => { if (arriba?.directo) return; for (const sc of arribaFicha(btn)?.querySelectorAll(S('.TabContentsScroll')) || []) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); };
+    el.addEventListener('focus', fondo);
+    // LB / RB: el botón está afuera de las pestañas y Steam no se enteraba. Se los pasa a la pestaña elegida y el foco va a la nueva
+    const lado = e => {
+      const b = e.detail?.button, elegida = () => arribaFicha(btn)?.querySelector('[role="tab"][aria-selected="true"]');
+      const tab = (b === 5 || b === 6) && elegida();
+      if (!tab) return;
+      e.stopPropagation();
+      tab.dispatchEvent(new CustomEvent(e.type, { bubbles: true, cancelable: true, detail: e.detail }));
+      let n = 0;
+      const ir = () => {
+        const t = elegida();
+        if (t && t !== tab) { t.focus(); for (const sc of arribaFicha(btn).querySelectorAll(S('.TabContentsScroll'))) sc.scrollTo({ top: 0, behavior: 'instant' }); }
+        else if (n++ < 20) requestAnimationFrame(ir);
+      };
+      ir();
+    };
+    el.addEventListener('vgp_onbuttondown', lado);
+    const quitar = at.tree.RegisterNavigationItem(node, el);
+    arriba = { el, node, off() { el.removeEventListener('vgp_onok', ok); el.removeEventListener('focus', fondo); el.removeEventListener('vgp_onbuttondown', lado); quitar(); } };
+  }
+  function arribaSubir(btn) {
+    const ficha = arribaFicha(btn);
+    if (!ficha) return;
+    const F = (window.opener || window).FocusNavController;
+    const at = arribaNodo(ficha.querySelector(S('.AppDetailsRoot')));
+    const play = ficha.querySelector(S('.PlaySection')), panel = ficha.querySelector('[role="tabpanel"]');
+    const buscar = (n, zona) => { // primeros nodos que están adentro de la zona
+      if (n.m_element && zona.contains(n.m_element)) return [n];
+      return (n.m_rgChildren || []).flatMap(c => c.m_element && (zona.contains(c.m_element) || c.m_element.contains(zona)) ? buscar(c, zona) : []);
+    };
+    try {
+      const src = F.m_navigationSource?.Value?.eActivationSourceType || 1;
+      if (at && play) for (const n of buscar(at.node, play)) if (n.BTakeFocus(src)) break;
+    } catch (err) { anotar('arribaSubir', err); }
+    try {
+      const olvidar = n => { n.m_ActiveChild = undefined; n.m_iLastActiveChildIndex = -1; (n.m_rgChildren || []).forEach(olvidar); };
+      if (at && panel) buscar(at.node, panel).forEach(olvidar);
+      // donde se separan la barra de pestañas y el contenido, lo último elegido pasa a ser la barra: desde Play se baja a la
+      // pestaña (si no, Steam iba al contenido y la ficha saltaba hasta ahí)
+      const barra = ficha.querySelector(S('.TabHeaderRowWrapper'));
+      for (let n = at?.node; n && barra && panel;) {
+        const hijo = x => (n.m_rgChildren || []).find(c => c.m_element && (c.m_element.contains(x) || x.contains(c.m_element)));
+        const a = hijo(barra), b = hijo(panel);
+        if (!a || !b) break;
+        if (a !== b) { n.SetActiveChild(a); break; }
+        n = b;
+      }
+    } catch (err) { anotar('arribaSubir', err); }
+    const listas = [...ficha.querySelectorAll(S('.TabContentsScroll'))].map(sc => [sc, sc.scrollTop]).filter(x => x[1] > 0);
+    let t0 = 0;
+    const paso = now => {
+      if (!t0) t0 = now;
+      const k = Math.min(1, (now - t0) / 300), q = Math.pow(1 - k, 3);
+      for (const [sc, de] of listas) sc.scrollTop = de * q;
+      if (k < 1) requestAnimationFrame(paso);
+    };
+    if (listas.length) requestAnimationFrame(paso);
+  }
+  // R3 selecciona Scroll To Top sin recorrer la lista ni mandarla al final.
+  window.addEventListener('vgp_onbuttondown', e => {
+    if (e.detail?.button !== 16 || e.detail.is_repeat || !root?.hasAttribute('data-x360-detail') ||
+        !e.target?.closest?.(S('#Main .AppDetailsRoot'))) return;
+    const item = arriba;
+    if (!item?.el.isConnected || !arribaFicha(item.el.parentElement)?.contains(e.target)) return;
+    item.directo = true;
+    try {
+      if (item.node.BTakeFocus(e.detail.source || 1)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+    } finally { item.directo = false; }
+  }, true);
+  document.addEventListener('focusin', () => { try { arribaRegistrar(); } catch (err) { anotar('17-games-library', err); } }, true);
+  document.addEventListener('click', e => {
+    const btn = e.target?.closest?.(S('#Main .ScrollToTopButton'));
+    if (btn && !root?.hasAttribute('data-x360-off')) try { arribaSubir(btn); } catch (err) { anotar('17-games-library', err); }
+  });

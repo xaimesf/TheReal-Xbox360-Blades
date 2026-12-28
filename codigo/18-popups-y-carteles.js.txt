@@ -1,0 +1,431 @@
+  // Ventanas emergentes: estilo, avisos, centrado de carteles y capa oscura (setVeil).
+  // Sonidos de Steam sin cortes: Steam cierra su AudioContext cuando termina cada sonido y lo vuelve a crear en el
+  // siguiente (crearlo traba la pantalla 35-75ms: era el corte al abrir el menú F1). Se deja abierto: se anula el cierre
+  // diferido del administrador de audio de Steam (se busca por webpack: el módulo que tiene DelayedCleanupContextIfInactive).
+  // En Test Device Inputs, Steam necesita recibir los dos gatillos, incluso sin foco.
+  function testingControllerInputs() {
+    return /^\/controller\/devicesupport(?:\/|$)/.test(currentPath());
+  }
+  // Red de seguridad para L2/R2: si llega uno y la navegación de Steam de la ventana principal no tiene nada elegido, Steam
+  // solo toma el foco (con un sonido de "confirmación") y tira el botón. En ese caso el tema cambia de blade igual y Steam ni
+  // se entera (así no suena nada raro). Va por delegado (F.__x360Trig) por si Steam vuelve a crear la ventana.
+  function hookTriggers() {
+    const F = (window.opener || window).FocusNavController;
+    if (!F || typeof F.GetEventTarget !== 'function') return;
+    F.__x360Trig = (ctx, button) => {
+      if (button !== TRIGGER_LEFT && button !== TRIGGER_RIGHT) return false;
+      if (!root || root.hasAttribute('data-x360-off') || active < 0) return false;
+      if (ctx?.ActiveWindow !== window || testingControllerInputs()) return false;
+      const tr = ctx.m_LastActiveNavTree;
+      if (!tr || tr.id !== 'GamepadUI_Full_Root' || tr.GetLastFocusedNode?.()) return false;
+      if (!root.hasAttribute('data-x360-detail') && !fotoAbierta() && !root.hasAttribute('data-x360-pick') && !root.hasAttribute('data-x360-blur')) go((target >= 0 ? target : active) + (button === TRIGGER_LEFT ? -1 : 1));
+      return true;
+    };
+    if (F.__x360TrigHook) return;
+    F.__x360TrigHook = true;
+    const orig = F.GetEventTarget;
+    F.GetEventTarget = function (button, source, down) {
+      if (down) {
+        try {
+          const ctx = this.GetActiveContext?.() ?? this.FindAnActiveContext?.();
+          if (this.__x360Trig?.(ctx, button)) return [undefined, ctx];
+        } catch (err) { anotar('hookTriggers', err); }
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+  let audioKept = false, audioTries = 0;
+  function keepSteamAudio() {
+    if (audioKept || audioTries > 20) return;
+    audioTries++;
+    const W = window.opener || window;
+    let req;
+    try { W.webpackChunksteamui.push([[Symbol()], {}, r => { req = r; }]); } catch { return; }
+    if (!req) return;
+    for (const id of Object.keys(req.m)) {
+      if (!String(req.m[id]).includes('DelayedCleanupContextIfInactive')) continue;
+      let m; try { m = req(id); } catch { continue; }
+      for (const k of Object.keys(m)) {
+        const v = m[k];
+        const inst = typeof v === 'function' && typeof v.Get === 'function' ? v.Get() : null;
+        if (!inst || !('DelayedCleanupContextIfInactive' in inst)) continue;
+        if (!inst.__x360Keep) {
+          inst.__x360Keep = true;
+          inst.DelayedCleanupContextIfInactive = function () { this.m_hCloseContextTimeout = void 0; };
+        }
+        // se crea ya (a los 3s del arranque), así ni el primer sonido traba la pantalla
+        setTimeout(() => { try { inst.EnsureContext?.(); } catch (err) { anotar('keepSteamAudio', err); } }, 3000);
+        audioKept = true;
+        return;
+      }
+    }
+  }  function ensureDefs(doc) {
+    if (!doc?.body || doc.getElementById('x360-defs')) return;
+    const holder = doc.createElement('div');
+    holder.innerHTML = '<svg id="x360-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
+      '<linearGradient id="x360-gloss-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#f1f5f6"/><stop offset=".52" stop-color="#cfd9dd"/><stop offset="1" stop-color="#9fb0b8"/></linearGradient>' +
+      '<linearGradient id="x360-gloss-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b7d87"/><stop offset=".48" stop-color="#43535c"/><stop offset=".52" stop-color="#2c3a42"/><stop offset="1" stop-color="#141d22"/></linearGradient>' +
+      '</defs></svg>';
+    doc.body.append(holder.firstChild);
+  }
+  function stylePopups() {
+    const trees = instance()?.m_FocusNavContext?.m_rgGamepadNavigationTrees || [];
+    popupSheets(trees.map(t => { try { return t?.m_window?.document; } catch { return null; } }));
+  }
+  function popupSheets(docs) {
+    for (const doc of docs) {
+      if (!doc?.head || doc === document) continue;
+      ensureDefs(doc);
+      for (const file of POPUP_SHEETS) {
+        // las que tienen nombres de Steam (guide.css, glyphs.css) van ya traducidas por cargador.js, como <style>
+        const text = window.__x360?.cssText?.[file];
+        const el = doc.querySelector('[data-x360="' + file + '"]');
+        if (text) {
+          if (el?.tagName === 'STYLE' && el.__x360Text === text) continue;
+          const st = doc.createElement('style');
+          st.textContent = text; st.__x360Text = text; st.dataset.x360 = file;
+          if (el) el.replaceWith(st); else doc.head.append(st);
+          continue;
+        }
+        if (el) continue;
+        const link = doc.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = BASE + file;
+        link.dataset.x360 = file;
+        doc.head.append(link);
+      }
+      doc.documentElement.dataset.x360Popup = (doc.title || '').replace(/_uid\d+$/, '');
+    }
+  }
+  const TOAST_SHEETS = ['font.css', 'achievements.css'];
+  function styleToasts() {
+    let sources = [];
+    try { sources = ((window.opener || window).SteamUIStore?.m_GamepadNavigationManager?.m_rgGamepadInputSources) || []; } catch { return; }
+    for (const source of sources) {
+      let doc;
+      try { doc = source?.m_targetWindow?.document; } catch { continue; }
+      if (!doc?.head || !/^notificationtoasts/i.test(doc.title || '')) continue;
+      for (const file of TOAST_SHEETS) {
+        if (doc.querySelector('link[data-x360="' + file + '"]')) continue;
+        const link = doc.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = BASE + file;
+        link.dataset.x360 = file;
+        doc.head.append(link);
+      }
+    }
+  }
+  // Lo mismo si el foco queda en "nada" (body), por ejemplo cuando se va la página que tenía el elegido: Steam no manda el
+  // mando a ningún lado hasta que algo toma el foco. Si a los 300ms sigue así (y Steam no lo arregló), se lo devuelve.
+  let looseTimer = 0;
+  document.addEventListener('focusout', event => {
+    if (event.relatedTarget) return;
+    clearTimeout(looseTimer);
+    looseTimer = setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      if (!root || root.hasAttribute('data-x360-off')) return;
+      try {
+        const F = (window.opener || window).FocusNavController;
+        const tree = F.GetActiveNavTree?.();
+        if (tree?.m_ID !== 'GamepadUI_Full_Root') return;
+        tree.m_Root?.BTakeFocus?.(F.m_navigationSource?.Value?.eActivationSourceType || 1);
+      } catch (err) { anotar('18-popups-y-carteles', err); }
+    }, 300);
+  }, true);
+  window.addEventListener('vgp_onbuttondown', event => {
+    const button = event.detail?.button;
+    if (button !== TRIGGER_LEFT && button !== TRIGGER_RIGHT) return;
+    // también con el foco en "nada" (body): pasa un momento mientras una pantalla nueva todavía no tomó el foco (ej. justo
+    // después de cerrar Friends o mientras aparece un menú) y ese LT/RT se perdía
+    const t = event.target;
+    const loose = !t || t === window || t === document || t === document.body || t === document.documentElement;
+    if ((!loose && !t.closest?.('#GamepadUI_Full_Root')) || active < 0) return;
+    if (testingControllerInputs()) return;
+    event.stopPropagation();
+    if (root?.hasAttribute('data-x360-detail') || fotoAbierta()) return;
+    if (root?.hasAttribute('data-x360-pick') || root?.hasAttribute('data-x360-blur')) return;
+    go((target >= 0 ? target : active) + (button === TRIGGER_LEFT ? -1 : 1));
+  }, true);
+  // Ventanitas (salir de Steam, etc.) y menús centrados (Power): se centran verticalmente
+  // midiendo la caja visible y moviéndola con `translate`; mientras están abiertos, se desenfoca el fondo.
+  const DIALOG = S('.GamepadDialogOverlay :is(.DialogContent, .CompatFilterDialog)');
+  const MENU = S('.BasicContextMenuContainer');
+  function allDocs() {
+    const list = [document];
+    try {
+      for (const tree of instance()?.m_FocusNavContext?.m_rgGamepadNavigationTrees || []) {
+        const doc = tree?.m_window?.document;
+        if (doc && !list.includes(doc)) list.push(doc);
+      }
+    } catch (err) { anotar('allDocs', err); }
+    return list;
+  }
+  function visible(el) {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+  // Los menús como Power aparecen centrados en la pantalla; los que salen al lado de un botón no.
+  function isCenteredMenu(menu) {
+    const doc = menu.ownerDocument, view = doc.defaultView, rect = menu.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.height < view.innerHeight * 0.35) return false;
+    const middle = rect.left + rect.width / 2, near = view.innerWidth * 0.06;
+    if (Math.abs(middle - view.innerWidth / 2) < near) return true;
+    // En pestañas como system el contenido está corrido y Steam centra el menú sobre el contenido.
+    const main = doc.querySelector('#Main')?.getBoundingClientRect();
+    return !!main?.width && Math.abs(middle - (main.left + main.width / 2)) < near;
+  }
+  // El contenedor más alto que sigue "pegado" a la caja, para que el título (ej. "Power") se mueva junto.
+  function moverFor(box) {
+    const base = box.getBoundingClientRect();
+    let mover = box;
+    for (let p = box.parentElement; p && p !== box.ownerDocument.body; p = p.parentElement) {
+      const rect = p.getBoundingClientRect();
+      if (rect.height > base.height + 120 || rect.width > base.width + 120) break;
+      mover = p;
+    }
+    return mover;
+  }
+  // Centra la caja en el medio de la pantalla, horizontal y verticalmente, en cualquier pestaña.
+  function centerBox(box, mover) {
+    const view = box.ownerDocument.defaultView;
+    const rect = box.getBoundingClientRect();
+    if (!rect.height || rect.height > view.innerHeight * 0.85) return;
+    const curX = parseFloat(mover.dataset.x360Dx || '0'), curY = parseFloat(mover.dataset.x360Dy || '0');
+    const dx = Math.round(curX + view.innerWidth / 2 - (rect.left + rect.width / 2));
+    const dy = Math.round(curY + view.innerHeight / 2 - (rect.top + rect.height / 2));
+    if (Math.abs(dx - curX) < 2 && Math.abs(dy - curY) < 2) return;
+    mover.dataset.x360Dx = String(dx);
+    mover.dataset.x360Dy = String(dy);
+    mover.style.translate = dx + 'px ' + dy + 'px';
+  }
+  // La caja visible de un menú: subimos desde la lista de ítems mientras el contenedor siga pegado a ella.
+  function menuBox(contents) {
+    const styled = contents.closest(MENU);
+    if (styled) return styled;
+    const base = contents.getBoundingClientRect();
+    let box = contents;
+    for (let p = contents.parentElement; p && p !== contents.ownerDocument.body; p = p.parentElement) {
+      const rect = p.getBoundingClientRect();
+      if (rect.height > base.height + 60 || rect.width > base.width + 60) break;
+      box = p;
+    }
+    return box;
+  }
+  // Capa negra (#x360-veil) detrás de menús y popups: la crea y acomoda setVeil (más abajo)
+  let veil = null;
+  function removeVeil() { if (veil?.isConnected) veil.remove(); }
+  // menú lateral (botón Steam/Xbox) y acceso rápido (Friends) abiertos
+  function sideMenus() {
+    const menus = instance()?.MenuStore;
+    if (menus && 'm_eOpenSideMenu' in menus && !menus.m_eOpenSideMenu) return [];
+    const found = [];
+    for (const doc of allDocs()) {
+      // la ventanita del menú tiene que estar a la vista: en Friends (/chat) Steam deja el panel de amigos "abierto"
+      // (m_eOpenSideMenu = 2) aunque no lo muestra, y la pantalla quedaba oscurecida
+      if (doc !== document && doc.visibilityState === 'hidden') continue;
+      try { for (const el of doc.querySelectorAll(S('#MainNavMenuContainer .Menu, #QuickAccess-Menu'))) if (el.getClientRects().length && el.getBoundingClientRect().width > 4) found.push(el); } catch (err) { anotar('sideMenus', err); }
+    }
+    return found;
+  }
+  // Steam desenfoca la pantalla por su cuenta al abrir su menú: se le saca ese desenfoque (queda solo el negro)
+  let unblurred = new Set(), unblurAt = 0, unblurOn = false, unblurSince = 0, unblurClear = 0;
+  function unblurNative(on) {
+    const now = performance.now();
+    const wasOn = unblurOn;
+    if (on && !unblurOn) {
+      unblurSince = now;
+      // apenas se abre el menú se mira varias veces seguidas (Steam pone el desenfoque un poquito después)
+      for (const ms of [60, 140, 260, 420, 650]) setTimeout(() => { if (unblurOn) { unblurAt = 0; try { unblurNative(true); } catch (err) { anotar('unblurNative', err); } } }, ms);
+    }
+    unblurOn = on;
+    if (on && now - unblurAt < 700) return;
+    unblurAt = now;
+    const next = new Set();
+    if (on) {
+      // los que ya se destrabaron siguen así mientras el menú esté abierto (si no, al volver a mirar
+      // ya no parecen desenfocados, se les saca la marca y Steam los vuelve a desenfocar: titilaba)
+      for (const el of unblurred) if (el.isConnected) next.add(el);
+      for (const doc of allDocs()) {
+        try {
+          const view = doc.defaultView;
+          (function walk(el, depth) {
+            for (const c of el.children) {
+              if (c.id === 'x360-veil' || c.id === 'x360-blades' || /^(SCRIPT|STYLE|LINK|svg)$/i.test(c.tagName)) continue;
+              const cs = view.getComputedStyle(c);
+              if (c.hasAttribute('data-x360-noblur') && unblurred.has(c)) { next.add(c); if (depth < 30) walk(c, depth + 1); continue; }
+              // El brillo difuminado de la portada elegida (Home, Games...) está siempre desenfocado a propósito
+              // (filtro con saturate/brightness): no es el desenfoque del menú y no se toca. Antes se le sacaba y quedaba
+              // una copia nítida de la portada al costado.
+              const glow = /saturate|brightness/.test(cs.filter);
+              if ((/blur/.test(cs.filter) && !glow) || /blur/.test(cs.backdropFilter || '') || /blur/.test(cs.webkitBackdropFilter || '')) next.add(c);
+              if (depth < 30) walk(c, depth + 1);
+            }
+          })(doc.body, 0);
+        } catch (err) { anotar('unblurNative', err); }
+      }
+    }
+    // al cerrar el menú se mantienen un momento (Steam saca su desenfoque con una animación) y después se devuelve todo
+    if (!on) {
+      for (const el of unblurred) if (el.isConnected) next.add(el);
+      if (wasOn) clearTimeout(unblurClear);
+      if (wasOn && next.size) unblurClear = setTimeout(() => {
+        if (unblurOn) return;
+        for (const el of unblurred) el.removeAttribute('data-x360-noblur');
+        unblurred = new Set();
+      }, 700);
+    }
+    for (const el of unblurred) if (!next.has(el)) el.removeAttribute('data-x360-noblur');
+    for (const el of next) if (!el.hasAttribute('data-x360-noblur')) el.setAttribute('data-x360-noblur', '');
+    unblurred = next;
+  }
+  function centerDialogs() {
+    const targets = [];
+    let pick = false; // pantalla de System en el lugar de la columna (pickDress): sin oscurecido
+    for (const doc of allDocs()) {
+      try {
+        if (!doc?.defaultView) continue;
+        for (const box of doc.querySelectorAll(DIALOG)) {
+          if (box.hasAttribute('data-x360-mb-out') || box.parentElement?.closest(DIALOG) || !visible(box)) continue;
+          if (box.hasAttribute('data-x360-pick')) { pickPlace(box, box); pick = true; continue; }
+          if (box.hasAttribute('data-x360-mb')) { targets.push(box); continue; }   // cartel de la 360: ya está en su lugar
+          centerBox(box, box);
+          targets.push(box);
+        }
+        const menus = new Set(doc.querySelectorAll(MENU));
+        for (const contents of doc.querySelectorAll(S('.contextMenuContents'))) menus.add(menuBox(contents));
+        for (const menu of menus) {
+          // el cartel de la 360 ya está en su lugar (guide.css): solo el oscurecido con su agujero
+          if (menu.hasAttribute?.('data-x360-mb-out')) continue;
+          if (menu.hasAttribute?.('data-x360-mb')) { if (visible(menu)) targets.push(menu); continue; }
+          const dd = menu.matches?.('[data-x360-dd]') ? menu : menu.querySelector?.('[data-x360-dd]');
+          if (dd) {
+            if (!visible(dd)) continue;
+            const mover = moverFor(dd);
+            if (dd.hasAttribute('data-x360-pick')) { pickPlace(dd, mover); pick = true; continue; }
+            if (!dd.__x360Opener?.isConnected) dd.__x360Opener = ddOpener();
+            if (dd.__x360Opener) placeDropdown(dd, mover, dd.__x360Opener);
+            else centerBox(dd, mover);
+            targets.push(dd);
+            continue;
+          }
+          if (!isCenteredMenu(menu)) continue;
+          const mover = moverFor(menu);
+          centerBox(menu, mover);
+          targets.push(mover);
+        }
+      } catch (err) { anotar('centerDialogs', err); }
+    }
+    for (const g of document.querySelectorAll('[data-x360-mb-out]')) targets.push(g);
+    const mainTargets = targets.filter(t => t.ownerDocument === document);
+    const side = mainTargets.length ? [] : sideMenus();
+    // entre la salida de la Guía y la entrada de su cartel (styleGuide, later) el oscurecido sigue puesto
+    const on = targets.length > 0 || side.length > 0 || performance.now() - guideCartelAt < 900;
+    if (root && root.hasAttribute('data-x360-pick') !== pick) root.toggleAttribute('data-x360-pick', pick);
+    if (root) root.toggleAttribute('data-x360-blur', on);    // Una sola capa negra arriba de TODO (como una capa de Photoshop arriba de todas), con un agujero
+    // con la forma del popup para que el popup se vea sin oscurecer. Si el menú está en otra ventana
+    // (el del botón Xbox), esa ventana ya queda arriba de la capa y no hace falta agujero.
+    try { setVeil(on, mainTargets); } catch (err) { anotar('centerDialogs', err); }
+    try { unblurNative(side.length > 0); } catch (err) { anotar('centerDialogs', err); }
+    if (root) { root.toggleAttribute('data-x360-veil-top', on); root.toggleAttribute('data-x360-veil', on); }
+  }
+  function holeBoxes(targets) {
+    const boxes = [];
+    for (const t of targets) {
+      if (t.hasAttribute?.('data-x360-mb-out')) { boxes.push(t); continue; }
+      const inner = t.matches(S('.BasicContextMenuContainer, .DialogContent, .CompatFilterDialog')) ? t : t.querySelector(S('.BasicContextMenuContainer, .DialogContent, .CompatFilterDialog'));
+      boxes.push(inner || t);
+    }
+    return boxes;
+  }
+  function clipToHole(el, d) {
+    if (!el) return;
+    if (!d) { el.style.removeProperty('clip-path'); return; }
+    const n = el.getBoundingClientRect();
+    const moved = d.replace(/([MLHVA])([^MLHVAZ]*)/g, (m, cmd, args) => {
+      const v = args.split(/[ ,]+/).filter(Boolean).map(Number);
+      if (cmd === 'H') return 'H' + (v[0] - n.left);
+      if (cmd === 'V') return 'V' + (v[0] - n.top);
+      if (cmd === 'M' || cmd === 'L') return cmd + (v[0] - n.left) + ',' + (v[1] - n.top);
+      return 'A' + v[0] + ',' + v[1] + ' ' + v[2] + ' ' + v[3] + ' ' + v[4] + ' ' + (v[5] - n.left) + ',' + (v[6] - n.top);
+    });
+    el.style.setProperty('clip-path', `path(evenodd, '${moved}')`);
+  }
+  let holeAnim = 0, holeKey = '';
+  function setVeil(on, targets) {
+    const foot = document.querySelector('#Footer');
+    if (!on) { if (veil) { veil.style.removeProperty('bottom'); veil.style.removeProperty('top'); } removeVeil(); holeKey = ''; clipToHole(nav, ''); clipToHole(foot, ''); return; }
+    if (!veil) { veil = document.createElement('div'); veil.id = 'x360-veil'; veil.setAttribute('aria-hidden', 'true'); }
+    veil.style.zIndex = '2147483646';
+    // se agrega una sola vez: moverlo de nuevo reinicia su animación de aparecer y quedaba casi invisible
+    // (Steam agrega los popups al final de la página; igual quedan abajo por el z-index)
+    if (veil.parentElement !== document.body) document.body.append(veil);
+    const boxes = [...new Set(holeBoxes(targets))];
+    if (!boxes.length && holeKey) { holeKey = ''; veil.style.clipPath = 'none'; clipToHole(nav, ''); clipToHole(foot, ''); }
+    const paint = () => {
+      const W = innerWidth, H = innerHeight;
+      let d = `M0,0H${W}V${H}H0Z`;
+      let maxMbR = null, hasHole = false;
+      for (const b of boxes) {
+        if (!b.isConnected || !b.hasAttribute('data-x360-mb')) continue;
+        const r = b.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        if (r.left + 604 * (r.height / 770) > 0 && (!maxMbR || r.left > maxMbR.left)) maxMbR = r;
+      }
+      const mbEdgeX = maxMbR ? maxMbR.left + 574 * (maxMbR.height / 770) : -1;
+      for (const b of boxes) {
+        if (!b.isConnected || b.hasAttribute('data-x360-mb')) continue;
+        const r = b.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        if (maxMbR && r.right <= mbEdgeX) continue;
+        const k = Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+        const x = r.left, y = r.top, w = r.width, h = r.height;
+        d += ` M${x + k},${y}H${x + w - k}A${k},${k} 0 0 1 ${x + w},${y + k}V${y + h - k}A${k},${k} 0 0 1 ${x + w - k},${y + h}H${x + k}A${k},${k} 0 0 1 ${x},${y + h - k}V${y + k}A${k},${k} 0 0 1 ${x + k},${y}Z`;
+        hasHole = true;
+      }
+      if (maxMbR) {
+        const u = maxMbR.height / 770;
+        d += ` M${maxMbR.left},${maxMbR.top}` + MB_EDGE.map(([x,y]) => `L${maxMbR.left+x*u},${maxMbR.top+y*u}`).join('') + `L${maxMbR.left},${maxMbR.bottom}Z`;
+        hasHole = true;
+      }
+      // Teclado en pantalla: frenar el velo en su borde (nunca agregar otro agujero en evenodd porque se invierte)
+      const vkEl = document.querySelector(S('.VirtualKeyboardContainer'));
+      const vr = vkEl ? vkEl.getBoundingClientRect() : null;
+      let vkKey = '';
+      if (vr && vr.width > 0 && vr.height > 0) {
+        if (vr.bottom >= H - 20 && vr.top > 0) {
+          const bPx = Math.max(0, Math.round(H - vr.top));
+          veil.style.setProperty('bottom', bPx + 'px', 'important');
+          veil.style.removeProperty('top');
+          vkKey = 'b:' + bPx;
+        } else if (vr.top <= 20 && vr.bottom < H) {
+          const tPx = Math.max(0, Math.round(vr.bottom));
+          veil.style.setProperty('top', tPx + 'px', 'important');
+          veil.style.removeProperty('bottom');
+          vkKey = 't:' + tPx;
+        } else {
+          veil.style.removeProperty('bottom');
+          veil.style.removeProperty('top');
+        }
+      } else {
+        veil.style.removeProperty('bottom');
+        veil.style.removeProperty('top');
+      }
+      const fullKey = d + '|' + vkKey;
+      if (fullKey !== holeKey) {
+        holeKey = fullKey;
+        veil.style.clipPath = hasHole ? `path(evenodd, '${d}')` : 'none';
+        // las blades y la barra de abajo quedan recortadas con el mismo agujero para no dibujarse encima del panel
+        const hole = hasHole ? d : '';
+        clipToHole(nav, hole);
+        clipToHole(document.querySelector('#Footer'), hole);
+      }
+    };
+    paint();
+    // mientras el popup aparece (Steam lo anima) el agujero lo sigue cuadro por cuadro un ratito
+    if (boxes.length) {
+      const until = performance.now() + 700;
+      cancelAnimationFrame(holeAnim);
+      const step = () => { try { paint(); } catch (err) { anotar('setVeil', err); } if (performance.now() < until) holeAnim = requestAnimationFrame(step); };
+      holeAnim = requestAnimationFrame(step);
+    }
+  }

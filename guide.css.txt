@@ -140,6 +140,12 @@ html #MainNavMenuContainer .x360-guide .x360-guide-big .x360-guide-icon svg:not(
   background: #fff; color: #23262e !important; border-radius: 3px; font-size: 14px; font-weight: 800; line-height: 1; text-shadow: none;
   box-shadow: 0 1px 3px #0006; font-family: inherit;
 }
+/* Mantener las leyendas de teclado en la misma capa durante y después del
+   fundido. Centrar los 26 px de la tecla sin trasladarla por separado. */
+#MainNavMenuContainer .x360-guide[data-x360-kb] .x360-guide-bottom { will-change: opacity; }
+#MainNavMenuContainer .x360-guide[data-x360-kb] .x360-guide-key {
+  top: calc(16.3 * var(--u) - 13px); transform: none;
+}
 #QuickAccess-Menu.QuickAccessMenu {
   background: linear-gradient(260deg, #f4f6f4, #c3ced2 70%, #aebbc0) !important;
   border-radius: 14px 0 0 14px !important;
@@ -716,6 +722,72 @@ html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n)
   font-family: inherit !important; font-weight: 400 !important; white-space: normal !important; }
 html body .DialogContent[data-x360-mb][data-x360-acct]:not(#x360-m):not(#x360-n):not(#x360-o) .CachedUsers > .Field .FieldRightColumn { margin-left: auto !important; padding: 0 !important; }
 
+/* Create Group Chat (Friends > Groups): el cartel de Steam con las piezas de la Guía (2026-12-27). Arriba el nombre, después los
+   elegidos y la lista de amigos hasta los botones; sin el recuadro gris, las sombras ni el azul de Steam. A entra a la lista y B sale. */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o):not(#x360-p) .DialogBody {
+  display: flex !important; flex-direction: column !important; height: calc(322 * var(--u)) !important; max-height: none !important; overflow: visible !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogBody > * { flex: none !important; margin: 0 0 calc(12 * var(--u)) !important; padding: 0 !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogBody > .FriendPicker {
+  flex: 1 1 0 !important; min-height: 0 !important; margin: 0 !important; display: flex !important; flex-direction: column !important; overflow: visible !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker > .DialogInputLabelGroup { flex: none !important; margin: 0 0 calc(10 * var(--u)) !important; padding: 0 !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogLabel {
+  margin: 0 0 calc(4 * var(--u)) !important; padding: 0 !important; font-size: calc(20 * var(--u)) !important; line-height: 1.1 !important; text-transform: none !important; letter-spacing: 0 !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .nicknameInput { height: calc(38 * var(--u)) !important; font-size: calc(22 * var(--u)) !important; padding: 0 calc(10 * var(--u)) !important; }
+/* los elegidos y el buscador: un solo cuadro blanco, como el de arriba */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) ._DialogInputContainer {
+  box-sizing: border-box !important; min-height: calc(38 * var(--u)) !important; height: auto !important; margin: 0 !important; padding: calc(4 * var(--u)) calc(6 * var(--u)) !important; border: 0 !important;
+  border-radius: calc(4 * var(--u)) !important; background: #f7faf8 !important; box-shadow: 0 0 0 1px #81949c inset !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogListBuilderInput_List {
+  display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: calc(4 * var(--u)) !important; max-height: calc(66 * var(--u)) !important; margin: 0 !important; padding: 0 !important; overflow-y: auto !important; scrollbar-width: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .DialogListBuilderInput_Input {
+  flex: 1 1 calc(110 * var(--u)) !important; width: auto !important; min-width: 0 !important; height: calc(30 * var(--u)) !important; margin: 0 !important; padding: 0 calc(4 * var(--u)) !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; outline: 0 !important; font-size: calc(20 * var(--u)) !important; font-style: normal !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) ._DialogInputContainer:focus-within { box-shadow: 0 0 0 calc(2 * var(--u)) #7ab51d inset !important; }
+/* la lista */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .insetShadow { display: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPickerFriendList {
+  flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; background: none !important; outline: 0 !important;
+  box-shadow: 0 -1px 0 #0f0f0f4d inset, 0 1px 0 #0f0f0f4d inset !important; }
+/* Mismo marco de Cancel. Los cortes conservan el grosor del brillo en la lista completa y en cada fila. */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPickerFriendList,
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend {
+  position: relative !important; isolation: isolate; }
+/* El brillo inferior de mb-btn-si es más corto. Reflejar la mitad superior solo en este selector. */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) :is(.FriendPickerFriendList, .FriendPicker_SuggestedFriend)::before,
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) :is(.FriendPickerFriendList, .FriendPicker_SuggestedFriend)::after {
+  content: ""; position: absolute; inset: calc(-19.2 * var(--u)) calc(-19.2 * var(--u)) 50%; z-index: -1; pointer-events: none;
+  border-image: url("imagenes/360/mb-btn-si.png") 74 40 87 fill / calc(35.52 * var(--u)) calc(19.2 * var(--u)) 0 stretch;
+  opacity: 0; transition: opacity .217s linear; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) :is(.FriendPickerFriendList, .FriendPicker_SuggestedFriend)::after { top: 50%; bottom: calc(-19.2 * var(--u)); transform: scaleY(-1); }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) :is(.FriendPickerFriendList.gpfocus, .FriendPicker_SuggestedFriend:is(.gpfocus, :hover))::before,
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) :is(.FriendPickerFriendList.gpfocus, .FriendPicker_SuggestedFriend:is(.gpfocus, :hover))::after { opacity: 1; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPickerScrollPanel {
+  flex: 1 1 0 !important; min-height: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; overflow-y: auto !important; scrollbar-width: none !important; mask-image: none !important; -webkit-mask-image: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend {
+  box-sizing: border-box !important; height: calc(43 * var(--u)) !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-bottom: 1px solid #0f0f0f40 !important; outline: 0 !important; box-shadow: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend > .friend {
+  height: 100% !important; margin: 0 !important; padding: 0 calc(6 * var(--u)) !important; display: flex !important; align-items: center !important; gap: calc(10 * var(--u)) !important; background: none !important; box-shadow: none !important; outline: 0 !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .avatarHolder,
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .avatarHolder .avatar { width: calc(34 * var(--u)) !important; height: calc(34 * var(--u)) !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; filter: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .avatarStatus { display: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .friend > :has(> .avatarHolder) { flex: none !important; width: calc(34 * var(--u)) !important; height: calc(34 * var(--u)) !important; margin: 0 !important; padding: 0 !important; }
+/* Estado en una columna fija para que todas las fechas empiecen en la misma posición. */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder {
+  flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: calc(10 * var(--u)) !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div { height: auto !important; margin: 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div:first-child { flex: 1 1 0 !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div + div { flex: 0 0 56% !important; text-align: left !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div > div { height: auto !important; margin: 0 !important; line-height: 1.25 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div:first-child > div { font-size: calc(22 * var(--u)) !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .labelHolder > div + div > div { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal !important; text-wrap: balance !important; line-height: 1.08 !important; font-size: calc(16 * var(--u)) !important; padding: 0 !important; opacity: .8; }
+/* los elegidos */
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_ChosenFriend {
+  box-sizing: border-box !important; height: calc(28 * var(--u)) !important; margin: 0 !important; padding: 0 calc(8 * var(--u)) !important; display: flex !important; align-items: center !important; border-radius: calc(4 * var(--u)) !important;
+  background: linear-gradient(#fdfdfd, #c9cdc9) !important; box-shadow: 0 0 0 1px #6f7a76 inset !important; font-size: calc(18 * var(--u)) !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_ChosenFriend.gpfocus { box-shadow: 0 0 0 calc(2 * var(--u)) #7ab51d inset !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_ChosenFriend line { stroke: #0f0f0f !important; }
+html body [class~="CreateChatDialog"][data-x360-mb]:not(#x360-m):not(#x360-n):not(#x360-o) .FriendPicker_SuggestedFriend .friend > span:empty { display: none !important; }
+
 
 .BasicUiRoot:not([data-x360-off]) .BasicContextMenuModal:has(> .BasicContextMenuContainer[data-x360-dd]) > .BasicContextMenuHeader { display: none !important; }
 .BasicUiRoot:not([data-x360-off]) .BasicContextMenuContainer[data-x360-dd]:not(#x360-a) {
@@ -817,6 +889,13 @@ html body .BasicContextMenuContainer[data-x360-pick]:not(#x360-m):not(#x360-n):n
 #QuickAccess-Menu .x360-qguide .x360-guide-pics img[data-k="no"] { clip-path:inset(33.504% 18.5% 46.766% 14%); }
 #QuickAccess-Menu .x360-qguide .x360-guide-pics img:not([data-k="no"],[data-k="base"]) { clip-path:inset(32.834% 18.5% 45.766% 14%); }
 #QuickAccess-Menu[data-x360-qg="content"] .x360-qguide :is(.x360-guide-frames, .x360-guide-list) { opacity: 0; }
+/* El menú rápido reutiliza la ventana de Shortcuts. En la apertura directa
+   no fundir su lista ni su selección sobre las notificaciones. */
+#QuickAccess-NA #QuickAccess-Menu[data-x360-qg-wait] { transform: translateX(100%) !important; }
+#QuickAccess-Menu[data-x360-notifications] .x360-qguide :is(.x360-guide-frames, .x360-guide-list) {
+  visibility: hidden; transition: none;
+}
+#QuickAccess-NA #QuickAccess-Menu[data-x360-notifications] .PanelOuterNav { transition: none; }
 #QuickAccess-Menu .x360-qguide .x360-guide-body { position: absolute; inset: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
 #QuickAccess-Menu .x360-qguide :is(.x360-guide-top, .x360-guide-bottom) { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; display: block; background: none; border: 0; box-shadow: none; }
 #QuickAccess-Menu .x360-qguide .x360-guide-top b {

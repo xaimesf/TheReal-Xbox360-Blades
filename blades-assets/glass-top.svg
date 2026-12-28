@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 605.4922 133" preserveAspectRatio="none">
+  <!-- dashmain_dashmain 1888 y 6717 / white_shine_panel / glass_top -->
+  <defs>
+    <linearGradient id="top" x2="0" y1="1" y2="0">
+      <stop offset=".1882" stop-color="#ebebeb" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ebebeb" stop-opacity=".62745098"/>
+    </linearGradient>
+  </defs>
+  <path opacity=".75" fill="url(#top)"
+        d="M590 133L605.4922 10C605.4922 4.5 600.9922 0 595.4922 0H10C4.5 0 0 4.5 0 10L15.4922 133Z"/>
+</svg>

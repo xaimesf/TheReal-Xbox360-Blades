@@ -1,0 +1,408 @@
+  // Menús de opciones, filtro de la biblioteca y diálogos con el estilo de la 360 (mbDress).
+  // Menús emergentes (Power, opciones de un juego...): el mismo plateado que el menú
+  function styleContextMenus() {
+    for (const doc of allDocs()) {
+      let boxes;
+      try { boxes = doc.querySelectorAll(S('.BasicContextMenuContainer')); } catch { continue; }
+      for (const box of boxes) {
+        if (!box.hasAttribute('data-x360-metal')) box.setAttribute('data-x360-metal', '');
+        // por si quedaron de la versión anterior
+        for (const old of box.querySelectorAll(':scope > .x360-guide-top, :scope > .x360-guide-bottom')) old.remove();
+        if (box.hasAttribute('data-x360-mb-out')) continue;
+        if (doc === document && root && !root.hasAttribute('data-x360-off') && !box.hasAttribute('data-x360-dd')) {
+          if (!box.hasAttribute('data-x360-mb') && box.querySelector('[role="listbox"]')) {
+            box.setAttribute('data-x360-dd', ''); box.__x360Opener = ddOpener();
+            if (pickHere()) pickDress(box, box.__x360Opener);
+          } else mbDress(box);
+        }
+      }
+      // ventanitas de confirmación simples (título, texto y botones: Exit Steam, etc.): el mismo cartel de la 360
+      if (doc === document && root && !root.hasAttribute('data-x360-off')) {
+        // "Change account" (Power): el mismo cartel, con las cuentas como la lista "Sign In" de la Guía (guide.css data-x360-acct)
+        for (const d of doc.querySelectorAll(S('.GamepadDialogOverlay :is(.DialogContent, .CompatFilterDialog)'))) {
+          if (d.hasAttribute('data-x360-mb-out')) continue;
+          if (d.matches(S('.CompatFilterDialog'))) {
+            if (!d.hasAttribute('data-x360-filter')) d.setAttribute('data-x360-filter', '');
+            mbDress(d);
+            continue;
+          }
+          const acct = !!d.querySelector(S(':scope .CachedUsers'));
+          if (acct) d.setAttribute('data-x360-acct', '');
+          // en System, una ventanita con filas (WiFi: Status, MAC, IP...) es otra pantalla de System, no el cartel
+          if (d.hasAttribute('data-x360-pick') || (!d.hasAttribute('data-x360-mb') && pickHere() && d.querySelector(S('.DialogBody .Field')))) { if (!d.hasAttribute('data-x360-pick')) pickDress(d); continue; }
+          if (!d.hasAttribute('data-x360-mb')) d.toggleAttribute('data-x360-mbx', !acct && !mbSimpleDialog(d));
+          mbDress(d);
+        }
+      }
+    }
+  }
+  // La guía coloca en una sola columna las casillas que Steam agrupa en una
+  // cuadrícula. Recorrer los controles reales, sin detenerse en el grupo.
+  function installLibraryFilterNav() {
+    const scope = '[data-x360-filter]:not([data-x360-mb-out])';
+    const body = S('.DialogBody');
+    const row = '[role="radio"],[role="checkbox"],button,input,[role="option"][tabindex]';
+    const motion = new WeakMap();
+    const previous = new WeakMap();
+    // Steam devuelve el foco al grupo al cerrar un desplegable. Recuperar
+    // el control que lo abrió y conservar el punto de lectura.
+    window.addEventListener('focusin', e => {
+      const target = e.target, panel = target.closest?.(scope);
+      if (!panel) return;
+      const box = panel.querySelector(body);
+      if (!box?.contains(target)) return;
+      if (target.matches(row)) { previous.set(box, target); return; }
+      if (!target.matches(S('.FilterBucket,.FilterBucketBoxes,.CompatFilterOptions'))) return;
+      const last = previous.get(box);
+      const next = last && target.contains(last) ? last : target.querySelector(row);
+      if (!next) return;
+      // Steam pide el scroll suave del grupo entero en este mismo evento.
+      // Evitarlo únicamente mientras el foco transitorio está en el grupo.
+      const original = target.scrollIntoView;
+      const own = Object.hasOwn(target, 'scrollIntoView');
+      function skipGroup(options) {
+        if (document.activeElement === target && options?.behavior === 'smooth') return;
+        return original.apply(this, arguments);
+      }
+      target.scrollIntoView = skipGroup;
+      queueMicrotask(() => {
+        if (target.scrollIntoView === skipGroup) {
+          if (own) target.scrollIntoView = original;
+          else delete target.scrollIntoView;
+        }
+        if (document.activeElement === target && next.isConnected) next.focus({preventScroll:true});
+      });
+    }, true);
+    function stop(box) {
+      cancelAnimationFrame(motion.get(box));
+      motion.delete(box);
+    }
+    function reveal(box, el, from, first, last) {
+      stop(box);
+      // Steam a veces desplaza el panel al tomar foco incluso con preventScroll.
+      box.scrollTop = from;
+      const view = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const scale = view.height / box.clientHeight, pad = view.height * .045;
+      const dy = Math.min(0, r.top - view.top - pad) || Math.max(0, r.bottom - view.bottom + pad);
+      const max = box.scrollHeight - box.clientHeight;
+      const to = first ? 0 : last ? max : Math.min(max, Math.max(0, from + dy / scale));
+      if (Math.abs(to - from) < 1) return;
+      const start = performance.now();
+      function step(now) {
+        if (!box.isConnected) return;
+        const t = Math.min(1, Math.max(0, (now - start) / 100));
+        box.scrollTop = from + (to - from) * (1 - (1 - t) ** 3);
+        if (t < 1) motion.set(box, requestAnimationFrame(step));
+        else motion.delete(box);
+      }
+      motion.set(box, requestAnimationFrame(step));
+    }
+    // El B nativo de cada grupo vuelve a su título. En una lista plana,
+    // delegar esa acción en el diálogo y dejar intactos los submenús.
+    window.addEventListener('vgp_oncancel', e => {
+      const panel = e.target?.closest?.(scope);
+      if (!panel || !e.target.closest(S('.FilterBucket')) ||
+          e.target.closest('input,[role="listbox"],[aria-expanded="true"]')) return;
+      const box = panel.querySelector(body);
+      if (!box || !box.contains(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      box.dispatchEvent(new CustomEvent(e.type, { bubbles:true, cancelable:true, detail:e.detail }));
+    }, true);
+    window.addEventListener('vgp_ondirection', e => {
+      const dir = e.detail?.button;
+      if (dir !== 9 && dir !== 10) return;
+      const panel = e.target?.closest?.(scope);
+      const box = panel?.querySelector(body);
+      if (!box || !box.contains(e.target) || e.target.closest('[aria-expanded="true"],[role="listbox"]')) return;
+      const rows = [...box.querySelectorAll(row)].filter(el =>
+        !el.matches(':disabled,[aria-disabled="true"],[tabindex="-1"]') && el.offsetHeight);
+      if (!rows.length) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const delta = dir === 10 ? 1 : -1;
+      const current = e.target.closest(row);
+      let i = rows.indexOf(current);
+      if (i < 0) {
+        i = rows.findIndex(el => e.target.contains(el));
+        if (i < 0) i = 0;
+      } else i += delta;
+      if (panel.hasAttribute('data-filter-mouse')) {
+        panel.removeAttribute('data-filter-mouse');
+        const view = box.getBoundingClientRect(), r = current?.getBoundingClientRect();
+        if (!r || r.bottom <= view.top || r.top >= view.bottom) {
+          const visible = rows.filter(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.top >= view.top && rect.bottom <= view.bottom;
+          });
+          if (visible.length) i = rows.indexOf(delta > 0 ? visible[0] : visible[visible.length - 1]);
+        }
+      }
+      i = Math.min(rows.length - 1, Math.max(0, i));
+      const next = rows[i], from = box.scrollTop;
+      if (next !== document.activeElement) next.focus({ preventScroll:true });
+      reveal(box, next, from, i === 0, i === rows.length - 1);
+    }, true);
+    // La rueda desplaza la lista de forma nativa. Tras el último movimiento,
+    // sincronizar el foco con la fila bajo el cursor sin volver a desplazarla.
+    let settle;
+    function follow(box, x, y, wheel = false) {
+      if (!box.isConnected || !box.closest('[data-filter-mouse]')) return;
+      const current = document.activeElement;
+      if (!box.contains(current) || current.matches('input')) return;
+      const view = box.getBoundingClientRect();
+      const fits = el => {
+        if (!el || !box.contains(el) || el.matches('input,:disabled,[aria-disabled="true"],[tabindex="-1"]')) return false;
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.top >= view.top && r.bottom <= view.bottom;
+      };
+      let item = document.elementFromPoint(x, y)?.closest(row);
+      if (!fits(item)) {
+        if (!wheel || fits(current)) return;
+        // La rueda también funciona sobre los títulos y los márgenes.
+        let distance = Infinity;
+        item = null;
+        for (const option of box.querySelectorAll(row)) {
+          if (!fits(option)) continue;
+          const r = option.getBoundingClientRect(), diff = Math.abs((r.top + r.bottom) / 2 - y);
+          if (diff < distance) { item = option; distance = diff; }
+        }
+      }
+      if (item && item !== current) item.focus({preventScroll:true});
+    }
+    function mouse(e) {
+      if (e.type === 'pointermove' && !e.movementX && !e.movementY) return;
+      const panel = e.target?.closest?.(scope), box = panel?.querySelector(body);
+      if (!box) return;
+      if (!box.contains(e.target)) {
+        if (e.type !== 'wheel' || e.ctrlKey) return;
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1;
+        box.scrollBy(0, e.deltaY * unit);
+      }
+      stop(box);
+      if (!panel.hasAttribute('data-filter-mouse')) panel.setAttribute('data-filter-mouse','');
+      clearTimeout(settle);
+      const x = e.clientX, y = e.clientY;
+      if (e.type === 'wheel') settle = setTimeout(() => follow(box, x, y, true), 150);
+      else follow(box, x, y);
+    }
+    window.addEventListener('pointermove', mouse, { capture:true, passive:true });
+    window.addEventListener('wheel', mouse, { capture:true, passive:true });
+  }
+  installLibraryFilterNav();
+
+  // carteles de la 360 (Power, Exit Steam, Change account) y listas desplegables: pasar el mouse elige la opción, como en la Guía
+  document.addEventListener('pointermove', e => {
+    if (!e.movementX && !e.movementY) return;
+    const it = e.target?.closest?.(S('[data-x360-mb] :is(.contextMenuItem, .DialogButton, .User, .Toggle.Focusable, .CompatFilterDialogRow, .DialogCheckbox_Container), [data-x360-dd] .contextMenuItem'));
+    if (it && !it.closest('[data-x360-filter]') && !it.classList.contains('gpfocus')) it.focus();
+  }, true);
+  let mbOpening = null, mbLastAct = null, mbReturnPending = null;
+  function mbTopBox(target) {
+    const c = target?.closest?.('[data-x360-mb]:not([data-x360-mb-out])');
+    if (c && visible(c)) return c;
+    const all = [...document.querySelectorAll('[data-x360-mb]:not([data-x360-mb-out])')].filter(visible);
+    return all[all.length - 1] || null;
+  }
+  function markMbBack(target) {
+    const box = mbTopBox(target);
+    if (!box || !box.__x360Parent) return;
+    // submenú anidado dentro del mismo cartel: Steam vuelve solo a la lista anterior del cartel
+    if (box.querySelectorAll(S(':scope > .contextMenuContents')).length > 1) return;
+    mbReturnPending = { parent: box.__x360Parent, at: performance.now() };
+    guideCartelAt = performance.now();
+  }
+  function mbLeaveGhost(el) {
+    if (!el || el.hasAttribute('data-x360-mb-out') || el.__x360Ghosted) return;
+    el.__x360Ghosted = true;
+    const ret = (mbReturnPending && performance.now() - mbReturnPending.at < 800) ? mbReturnPending : null;
+    if (ret) { mbReturnPending = null; guideCartelAt = performance.now(); }
+    const g = el.cloneNode(true);
+    g.removeAttribute('id');
+    for (const n of g.querySelectorAll('[id]')) n.removeAttribute('id');
+    g.setAttribute('data-x360-mb-out', '');
+    const enJuego = juegos.get(el.ownerDocument.defaultView);
+    if (enJuego) {
+      el.ownerDocument.body.append(g);
+      el.ownerDocument.defaultView.setTimeout(() => g.remove(), 310);
+      if (ret) juegoVolver(enJuego, ret);
+      return;
+    }
+    (root || document.body).append(g);
+    try { centerDialogs(); } catch (err) { anotar('mbLeaveGhost', err); }
+    setTimeout(() => {
+      g.remove();
+      if (ret) {
+        guideCartelAt = performance.now();
+        try {
+          if (ret.parent.type === 'guide') {
+            guideWiden(true);
+            instance().MenuStore.OpenSideMenu(1);
+          } else if (ret.parent.type === 'cartel' && typeof ret.parent.reopen === 'function') {
+            mbOpening = { parent: ret.parent.parent, reopen: ret.parent.reopen, at: performance.now() };
+            ret.parent.reopen();
+          }
+        } catch (err) { anotar('mbLeaveGhost', err); }
+      }
+      try { centerDialogs(); } catch (err) { anotar('mbLeaveGhost', err); }
+    }, 310);
+  }
+  // "Cancel" en el idioma de Steam (Steam lo traduce con varias claves; todas dicen lo mismo en inglés)
+  let cancelTxt = null;
+  function isCancel(it) {
+    if (!cancelTxt) {
+      const m = hubW().LocalizationManager?.m_mapTokens, l = new Set(['cancel']);
+      if (m?.size) {
+        for (const k of ['Button_Cancel', 'GameAction_Cancel', 'GameAction_Launch_Multiple_Cancel', 'Friend_JoinGameWait_Cancel', 'Chat_ErrorSending_Action_Cancel',
+          'CloudSyncFailed_Cancel', 'Settings_Controller_CancelBindInput']) { const v = m.get(k); if (v) l.add(v.trim().toLowerCase()); }
+        cancelTxt = l;
+      } else return /^cancel$/i.test((it.textContent || '').trim());
+    }
+    return cancelTxt.has((it.textContent || '').trim().toLowerCase());
+  }
+  const onMbAct = e => {
+    const box = e.target?.closest?.('[data-x360-mb]:not([data-x360-mb-out])');
+    if (!box) return;
+    const it = e.target?.closest?.(S('.contextMenuItem, .DialogButton, .User'));
+    // Cancel en Exit game: lo mismo que B
+    if (it && isCancel(it) && box.__x360Parent?.type === 'opciones') markMbBack(e.target);
+    if (!it || isCancel(it)) return;
+    if (!box.__x360Parent && !box.__x360Reopen) return;
+    mbLastAct = { parent: { type: 'cartel', reopen: box.__x360Reopen, parent: box.__x360Parent }, at: performance.now() };
+    guideCartelAt = performance.now();
+  };
+  document.addEventListener('vgp_onok', onMbAct, true);
+  document.addEventListener('click', onMbAct, true);
+  document.addEventListener('vgp_oncancel', e => { markMbBack(e.target); }, true);
+  window.addEventListener('vgp_onbuttondown', e => { if (e.detail?.button === 2) markMbBack(e.target); }, true);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') markMbBack(e.target); }, true);
+  // botón de lista desplegable que acaba de abrir un menú
+  let ddLast = null, ddLastAt = 0;
+  document.addEventListener('click', e => {
+    const b = e.target?.closest?.(S('.DropDownControlButton'));
+    if (b) { ddLast = b; ddLastAt = performance.now(); }
+  }, true);
+  function ddOpener() {
+    const open = document.querySelector(S('.DropDownControlButton[aria-expanded="true"]'));
+    if (open) return open;
+    // justo al aparecer el menú el foco sigue en el botón que lo abrió
+    const foc = document.activeElement?.closest?.(S('.DropDownControlButton')) || document.querySelector(S('.DropDownControlButton.gpfocus'));
+    if (foc) return foc;
+    return ddLast?.isConnected && performance.now() - ddLastAt < 1500 ? ddLast : null;
+  }
+  // el cuadrito va pegado al botón: abajo, alineado a su derecha; si no entra, arriba; siempre dentro de la pantalla
+  function placeDropdown(box, mover, opener) {
+    const view = box.ownerDocument.defaultView, W = view.innerWidth, H = view.innerHeight;
+    const rect = box.getBoundingClientRect(), r = opener.getBoundingClientRect();
+    if (!rect.height || !r.height) return;
+    const gap = 6, edge = 10;
+    let left = r.right - rect.width;
+    let top = r.bottom + gap;
+    if (top + rect.height > H - edge) top = r.top - gap - rect.height;
+    left = Math.min(Math.max(edge, left), W - edge - rect.width);
+    top = Math.min(Math.max(edge, top), H - edge - rect.height);
+    const curX = parseFloat(mover.dataset.x360Dx || '0'), curY = parseFloat(mover.dataset.x360Dy || '0');
+    const dx = Math.round(curX + left - rect.left), dy = Math.round(curY + top - rect.top);
+    if (Math.abs(dx - curX) < 2 && Math.abs(dy - curY) < 2) return;
+    mover.dataset.x360Dx = String(dx);
+    mover.dataset.x360Dy = String(dy);
+    mover.style.translate = dx + 'px ' + dy + 'px';
+  }
+  const pickHere = () => root?.dataset.blade === '4' && !root.hasAttribute('data-x360-detail') && !!document.querySelector(S('#Main .PagedSettingDialog_ContentColumn'));
+  // la última fila de System con el foco (la que abrió la ventanita: cuando aparece, el foco ya se fue adentro)
+  let pickRow = null;
+  document.addEventListener('focusin', e => { const f = e.target?.closest?.(S('#Main .PagedSettingDialog_ContentColumn .Field')); if (f) pickRow = f; }, true);
+  function pickDress(box, opener) {
+    box.setAttribute('data-x360-pick', '');
+    box.__x360Row = opener?.closest(S('.Field')) || opener || pickRow;
+    for (const it of box.querySelectorAll(S('.contextMenuItem'))) if (isCancel(it)) { it.setAttribute('data-x360-cancel', ''); try { qgNoFocus(it); } catch (err) { anotar('pickDress', err); } }
+  }
+  function pickPlace(box, mover) {
+    const col = document.querySelector(S('#Main .PagedSettingDialog_ContentColumn'));
+    if (!col) return;
+    const c = col.getBoundingClientRect(), row = box.__x360Row?.isConnected ? box.__x360Row.getBoundingClientRect() : null;
+    const mh = Math.round(c.height) + 'px';
+    if (box.style.getPropertyValue('max-height') !== mh) box.style.setProperty('max-height', mh, 'important');
+    if (box.hasAttribute('data-x360-placed')) return;
+    const rect = box.getBoundingClientRect();
+    if (!rect.height) return;
+    // pegado al costado derecho de la fila; la opción actual a la altura de la fila (como si la fila se abriera)
+    const R = row?.width ? row.right : c.right;
+    const sel = box.querySelector(S('.contextMenuItem.Selected'))?.getBoundingClientRect();
+    const anchor = row?.height ? row.top + row.height / 2 : c.top + c.height / 2;
+    let top = sel?.height ? anchor - (sel.top - rect.top) - sel.height / 2 : row?.height ? row.top : c.top;
+    top = Math.max(c.top, Math.min(top, c.bottom - rect.height));
+    const L = R - rect.width;
+    const curX = parseFloat(mover.dataset.x360Dx || '0'), curY = parseFloat(mover.dataset.x360Dy || '0');
+    const dx = Math.round(curX + L - rect.left), dy = Math.round(curY + top - rect.top);
+    mover.dataset.x360Dx = String(dx); mover.dataset.x360Dy = String(dy);
+    mover.style.translate = dx + 'px ' + dy + 'px';
+    box.setAttribute('data-x360-placed', '');
+  }
+  // solo las que son título + texto + botones: las que tienen campos, interruptores, imágenes, etc. quedan como estaban
+  function mbSimpleDialog(d) {
+    if (!d.matches(S('.GenericDialogBase')) || !d.querySelector(S('.DialogHeader')) || !d.querySelector(S('.DialogFooter .DialogButton'))) return false;
+    if (d.querySelectorAll(S('.DialogButton')).length > 4) return false;
+    return !d.querySelector(S('input, textarea, select, img, video, canvas, [role="slider"], [role="switch"], [role="checkbox"], .Toggle, .DialogInput, .DropDownControlButton'));
+  }
+  function mbDress(box) {
+    if (!box || box.hasAttribute('data-x360-mb-out')) return;
+    const doc = box.ownerDocument;
+    if (!box.hasAttribute('data-x360-mb')) box.setAttribute('data-x360-mb', '');
+    if (!box.__x360Init) {
+      box.__x360Init = true;
+      const nowT = performance.now();
+      if (mbOpening && nowT - mbOpening.at < 1500) {
+        box.__x360Parent = mbOpening.parent;
+        box.__x360Reopen = mbOpening.reopen;
+        mbOpening = null;
+      } else if (mbLastAct && nowT - mbLastAct.at < 1500) {
+        box.__x360Parent = mbLastAct.parent;
+        mbLastAct = null;
+      }
+    }
+    let bg = box.querySelector(':scope > .x360-mb-bg');
+    if (!bg) {
+      bg = doc.createElement('img'); bg.className = 'x360-mb-bg'; bg.alt = '';
+      const title = doc.createElement('div'); title.className = 'x360-mb-title';
+      const hints = doc.createElement('div'); hints.className = 'x360-mb-hints';
+      hints.append(guideHint(doc, 'Y'), guideHint(doc, 'X'), guideHint(doc, 'B', 'Back'), guideHint(doc, 'A', 'Select'));
+      // la hora también en los carteles (pedido 2026-12-11: siempre que hay un título, la hora a la derecha, como la 360)
+      const clock = doc.createElement('div'); clock.className = 'x360-mb-clock';
+      box.prepend(bg); box.append(title, clock, hints);
+    }
+    const clk = box.querySelector(':scope > .x360-mb-clock'), now = clockText();
+    if (clk && clk.textContent !== now) clk.textContent = now;
+    const s = guideSkin(), src = BASE + 'imagenes/360/' + (s ? 'guia-temas/' + s + '/' : '') + 'guia-x-base.png';
+    if (bg.getAttribute('src') !== src) bg.setAttribute('src', src);
+    const lists = box.querySelectorAll(S(':scope > .contextMenuContents[aria-labelledby]'));
+    const id = (lists[lists.length - 1] || box.querySelector('[aria-labelledby]'))?.getAttribute('aria-labelledby');
+    // en las ventanitas el título es el de Steam (DialogHeader, puesto en su lugar por guide.css)
+    const t = box.matches(S('.DialogContent, .CompatFilterDialog')) ? '' : ((id && doc.getElementById(id)?.textContent) || '').trim();
+    const tEl = box.querySelector(':scope > .x360-mb-title');
+    if (tEl && tEl.textContent !== t) tEl.textContent = t;
+    for (const el of [tEl, box.querySelector(S('.DialogHeader'))]) if (el) mbFitTitle(el);
+    try { guideKeys(box); } catch (err) { anotar('mbDress', err); }
+  }
+  // título largo: si no entra en un renglón va en dos (data-x360-2l, guide.css). Se mide una vez por texto.
+  function mbFitTitle(el) {
+    const t = el.textContent;
+    if (el.dataset.x360Fit === t) return;
+    el.removeAttribute('data-x360-2l');
+    if (!el.clientWidth) return; // todavía sin lugar: se mide la próxima vez
+    if (el.scrollWidth > el.clientWidth + 1) el.setAttribute('data-x360-2l', '');
+    el.dataset.x360Fit = t;
+  }
+  // Borde de 632 × 770. Más puntos en el escalón superior y en la curva inferior.
+  const MB_EDGE = [[603,0],[595.5,40],[591,70],[589,84],[589,87],[595,88],[599,90],[602,93],[604,97],[604,104],[602,126],[599,154],[596,186],[593,226],[590.5,270],[588,330],[587.5,386],[588.5,446],[590,497],[589.5,508],[588,516],[585,528],[581,541],[577,554],[575,562],[574,573],[574,580],[576,602],[579,630],[583,660],[588,692],[594,728],[603,770]];
+  function syncGuideFocus(menu) {
+    const panel = menu.querySelector(':scope > .x360-guide');
+    if (!panel) return;
+    let k = 'no';
+    [...panel.querySelectorAll('.x360-guide-row')].forEach((row, i) => {
+      const on = !!row.__item?.classList.contains('gpfocus');
+      if (on) k = String(i);
+      if (on !== row.hasAttribute('data-focus')) row.toggleAttribute('data-focus', on);
+    });
+    for (const im of panel.querySelectorAll('.x360-guide-pics img')) im.classList.toggle('on', im.dataset.k === k);
+  }

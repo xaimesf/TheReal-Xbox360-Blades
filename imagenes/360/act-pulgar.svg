@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><defs>
+<g id="i3f"><path d="M20.2 32.4Q20.4 29.6 21.7 27.2L32.6 6.6Q34.1 3.8 37 5.1Q44.6 8.6 42.7 16.6Q41.9 19.6 38.4 28.5H56.2Q60.6 28.5 59.8 32.8L55.9 53.4Q55.2 57 51.6 57H23.2Q20 57 20 53.8Z"/></g><g id="i3r"><rect x="5" y="28.5" width="10.5" height="28.5" rx="2.6"/></g>
+<mask id="i3m" maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80"><rect x="-8" y="-8" width="80" height="80" fill="#fff"/><use href="#i3f" fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round"/></mask>
+<mask id="i3s" maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80"><rect x="-8" y="-8" width="80" height="80" fill="#fff"/><use href="#i3f" fill="#000"/><g mask="url(#i3m)"><use href="#i3r" fill="#000"/></g></mask>
+<clipPath id="i3c"><path d="M-8 -8H72V22C50 20 26 28 -8 46Z"/></clipPath></defs>
+<g mask="url(#i3s)"><g transform="translate(-1.3 2.1)" fill="#000" opacity=".56"><use href="#i3f"/><g mask="url(#i3m)"><use href="#i3r"/></g></g></g>
+<g mask="url(#i3m)" fill="#fff"><use href="#i3r" opacity=".56"/><g clip-path="url(#i3c)"><use href="#i3r" opacity=".18"/></g></g>
+<use href="#i3f" fill="#fff"/></svg>

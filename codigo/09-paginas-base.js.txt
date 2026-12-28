@@ -1,0 +1,492 @@
+  // Lo común a las páginas propias: rutas (hubInstalled), foco del mando (hubFocus), lugar (hubPlace) y opciones "Xbox" de Customization.
+  // ── Menú de Games y página de logros, como "Games" / "Achievements" de la 360 ──────────────────────────────────────
+  // Son páginas nuevas de Steam (routerHook de Millennium) hechas con los Focusable de Steam: el mando, A y B andan solos
+  // (los maneja la navegación de Steam). Games (LT/RT) abre el menú; "Games Library" abre la lista de siempre (/library).
+  // Ojo al probar en vivo: volver a registrar la misma ruta en la misma sesión deja la navegación rota (usar otra ruta).
+  const HUB_PATH = '/x360/games', ACH_PATH = '/x360/achievements', PLAYED_PATH = '/x360/played';
+  const HOME_HUB = '/x360/home', MEDIA_HUB = '/x360/media', MUSIC_PATH = '/x360/music';
+  const HUB_PATHS = [HOME_HUB, HUB_PATH, MEDIA_HUB];
+  // Pictures (/media/...) y Music son pantallas internas de Media: sin blades, como la lista y Achievements de Games
+  const MEDIA_SUB = /^\/(media(\/|$)|x360\/(music|wmc)$)/;
+  const WMC_PATH = '/x360/wmc';   // Media Center: "Finding Windows Media Center PC" y después "Can't Contact PC"
+  // Friends (Home): lista de amigos propia a pantalla completa, sin blades (el /chat de Steam abre el panel del costado)
+  const FRIENDS_PATH = '/x360/friends';
+  // Marketplace: el menú y las pantallas que abre (la tienda y Downloads) van sin blades, como las de la 360
+  const MARKET_HUB = '/x360/marketplace';
+  const MARKET_SUB = /^\/(steamweb|store|browser|library\/downloads)/;
+  const FRIENDS_SUB = /^\/(x360\/friends|invites)$/;
+  const NON_STEAM = 1073741824;
+  const hubSels = {};           // última opción elegida de cada menú (al volver con B queda en la misma)
+  const MUSIC_TYPE = 8192;      // app_type de Steam para bandas sonoras
+  const achLists = new Map();   // appid → logros (lista de Steam), guardado para toda la sesión
+  let achAllRun = null;         // carga de "All Games" en segundo plano
+  const achWaiters = new Set();
+  // Steam a veces vuelve a crear la ventana de Big Picture (ej. al salir y volver a entrar) y SharedJSContext sigue igual:
+  // las rutas se registran una sola vez con envoltorios que usan siempre las páginas de la ventana ACTUAL
+  // (W.__x360Impl, que cada carga de blades.js pisa). Antes la ruta seguía con el código de la ventana vieja (cerrada,
+  // sin window.opener) y Games mostraba "Cannot read properties of undefined (reading 'createElement')".
+  let hubSJ = null;
+  // línea de luz de la 360 (blades.css .x360-shine): va adentro de cada cosa elegible y solo se ve en la elegida
+  const shineEl = h => h('i', { key: 'x360-shine', className: 'x360-shine', 'aria-hidden': 'true' });
+  function hubW() { const o = window.opener; if (o?.SP_REACT) return (hubSJ = o); return hubSJ || window; }
+  function hubInstalled() {
+    const W = hubW();
+    const A = W.MILLENNIUM_API;
+    if (!A?.routerHook?.addRoute || !A.Focusable || !W.SP_REACT || !W.SP_REACTDOM) return false;
+    if (W.__x360Impl?.HubPage !== HubPage) W.__x360Impl = { HubPage, AchPage, PlayedPage, MusicPage, FriendsPage, MarketPage, WmcPage, XboxSettings };
+    // cada ruta se registra una sola vez por sesión (registrar dos veces la misma rompe la navegación)
+    const done = W.__x360Routes || (W.__x360Routes = new Set());
+    const wrap = (name, extra) => function X360Route(props) {
+      const impl = W.__x360Impl?.[name];
+      return impl ? W.SP_REACT.createElement(impl, Object.assign({}, props, extra)) : null;
+    };
+    const add = (path, name, extra) => {
+      if (done.has(path)) return;
+      done.add(path);
+      A.routerHook.addRoute(path, wrap(name, extra), { exact: true });
+    };
+    for (const p of HUB_PATHS) add(p, 'HubPage', { hub: p });
+    add(ACH_PATH, 'AchPage');
+    add(PLAYED_PATH, 'PlayedPage');
+    add(MUSIC_PATH, 'MusicPage');
+    add(FRIENDS_PATH, 'FriendsPage');
+    add(MARKET_HUB, 'MarketPage');
+    add(WMC_PATH, 'WmcPage');
+    W.__x360LibFix = libFixTabs;
+    if (!W.__x360LibPatch && A.routerHook.addPatch && A.findInReactTree) {
+      W.__x360LibPatch = true;
+      try { A.routerHook.addPatch('/library', libPatchRoute, 4); } catch (err) { anotar('hubInstalled', err); }
+    }
+    if (!W.__x360SetPatch && A.routerHook.addPatch && A.findInReactTree && A.DropdownItem) {
+      W.__x360SetPatch = true;
+      try { A.routerHook.addPatch('/settings', setPatchRoute, 4); } catch (err) { anotar('hubInstalled', err); }
+    }
+    return true;
+  }
+  const LIB_ORDER = ['AllGames', 'Favorites', 'RecentlyDownloaded', 'Installed', 'Demos', 'Collections', 'DesktopApps', 'Xbox'];
+  let libSets, libSetsAt = 0;
+  const isDemo = o => o.app_type === 8 || o.BIsDemo?.();
+  function libFilters(base) {
+    const W = hubW();
+    if (libSets && performance.now() - libSetsAt < 10000 && libSets.base === base) return libSets;
+    const games = [...W.appStore.m_mapApps.values()].filter(o => o && (o.app_type === 1 || o.app_type === NON_STEAM || o.app_type === 8) && o.visible_in_game_list !== false);
+    const downloads = new Set((W.downloadsStore?.RecentlyCompleted || []).map(d => +d.appid));
+    const make = (id, name, apps) => {
+      const c = Object.create(Object.getPrototypeOf(base));
+      const def = (k, value) => Object.defineProperty(c, k, {value, writable:true, configurable:true, enumerable:true});
+      for (const k of Object.keys(base)) { try { def(k, base[k]); } catch (err) { anotar('libFilters', err); } }
+      def('m_strId','x360-'+id); def('id',c.m_strId);
+      def('m_strName',name); def('displayName',name);
+      for (const k of ['m_rgApps','allApps','visibleApps']) def(k,apps);
+      def('m_setApps',new Set(apps.map(o=>o.appid)));
+      def('m_mapFilterToAppCounts', new Map());
+      return c;
+    };
+    libSets = {base,
+      Demos: make('demos','Demos',games.filter(isDemo)),
+      RecentlyDownloaded: make('downloads','Recently Downloaded',games.filter(o=>downloads.has(o.appid)))
+    };
+    libSetsAt = performance.now();
+    return libSets;
+  }
+  function libFixTabs(tabs) {
+    if (!Array.isArray(tabs) || tabs.__x360) return tabs;
+    const by = new Map(tabs.map(t=>[t.id,t]));
+    const fav = by.get('Favorites'), child = fav?.content?.props?.children;
+    if (!child?.props?.collection) return tabs;
+    const sets = libFilters(child.props.collection);
+    for (const id of ['Demos','RecentlyDownloaded']) {
+      const collection = sets[id], title = collection.displayName;
+      by.set(id,{...fav,id,title,renderTabAddon:undefined,
+        content:{...fav.content,props:{...fav.content.props,value:{...fav.content.props.value,label:title},
+          children:{...child,props:{...child.props,collection,eSortBy:0,setSortBy:()=>{}}}}}});
+    }
+    const out = LIB_ORDER.map(id=>by.get(id)).filter(Boolean);
+    out.__x360 = true;
+    return out;
+  }
+
+
+  function libPatchRoute(props) {
+    const W = hubW(), A = W.MILLENNIUM_API;
+    const cache = W.__x360TypeCache || (W.__x360TypeCache = new Map());
+    const inner = (t, f) => typeof t === 'function' ? f(t)
+      : t?.$$typeof && String(t.$$typeof).includes('memo') ? { ...t, type: inner(t.type, f) }
+      : t?.render ? { ...t, render: f(t.render) } : t;
+    const wrap = (el, depth) => {
+      if (!el || !el.type || typeof el.type === 'string' || depth > 4) return;
+      const orig = el.type;
+      let w = cache.get(orig);
+      if (!w) {
+        w = inner(orig, fn => function (...a) {
+          const ret = fn.apply(this, a);
+          try {
+            const tabsEl = A.findInReactTree(ret, x => Array.isArray(x?.props?.tabs));
+            if (tabsEl) {
+              const fix = W.__x360LibFix;
+              if (fix) tabsEl.props.tabs = fix(tabsEl.props.tabs);
+              const path = W.SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname || '';
+              const tab = path.match(/\/tab\/(Demos|RecentlyDownloaded)$/)?.[1];
+              if (tab && tabsEl.props.tabs.some(t => t.id === tab)) tabsEl.props.activeTab = tab;
+            } else if (ret?.type && typeof ret.type !== 'string') wrap(ret, depth + 1);
+          } catch (err) { anotar('libPatchRoute', err); }
+          return ret;
+        });
+        cache.set(orig, w);
+      }
+      el.type = w;
+    };
+    try { wrap(props?.children, 0); } catch (err) { anotar('libPatchRoute', err); }
+    return props;
+  }
+  // ── Settings > Customization: al final, una sección "Xbox" con las opciones del tema (acabado de blades y skin de la Guía).
+  // Mismo método que la biblioteca: el parche de la ruta /settings envuelve los componentes hasta el que tiene props.pages
+  // (la lista de páginas de la configuración) y a la página de Customization le agrega la sección después de su contenido.
+  // Se arma con las piezas de Steam (DropdownItem), así el mando la recorre como cualquier otra opción.
+  const SET_SC_ROUTE = '/settings/x360-shortcuts';
+  // al cerrar la Guía Steam dejaba el foco en la primera opción de la página abierta (a la derecha): vuelve a Shortcuts
+  function setShortcutsOpen() {
+    let ms = null;
+    try { ms = instance().MenuStore; ms.OpenQuickAccessMenu(4); } catch { return; }
+    const t0 = performance.now();
+    let seen = false, closedAt = 0;
+    (function tick() {
+      const now = performance.now(), open = ms.m_eOpenSideMenu === 2;
+      if (open) seen = true;
+      else if (seen && !closedAt) closedAt = now;
+      if (closedAt) {
+        const sc = document.querySelector(S('#Main .PagedSettingsDialog_PageListItem[data-x360-cat="Shortcuts"]'));
+        const act = document.activeElement;
+        if (!sc || root?.dataset.blade !== '4') return;
+        if (act !== sc && !act?.closest?.(S('.PagedSettingsDialog_PageListItem'))) sc.focus();
+        if (now - closedAt > 800) return;
+      } else if ((!seen && now - t0 > 3000) || now - t0 > 600000) return;
+      setTimeout(tick, seen && !closedAt ? 150 : 60);
+    })();
+  }
+  // La fila de Steam consume onActivate sin pasarlo al nodo que recibe A.
+  // Atender solo la activación explícita, nunca el foco de una pestaña.
+  function activateShortcut(e) {
+    if (!root || root.dataset.blade !== '4' || root.hasAttribute('data-x360-off')) return;
+    if (e.type === 'keydown' && !['Enter',' '].includes(e.key)) return;
+    if (e.type === 'vgp_onbuttondown' && e.detail?.button !== 1) return;
+    const row = e.target.closest?.('#Main [data-x360-cat="Shortcuts"]') ||
+      (e.type !== 'click' && document.activeElement?.closest?.('#Main [data-x360-cat="Shortcuts"]'));
+    if (!row || instance()?.MenuStore?.m_eOpenSideMenu) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat || e.detail?.is_repeat) return;
+    row.focus({preventScroll:true});
+    setShortcutsOpen();
+  }
+  for (const event of ['click','keydown','vgp_onbuttondown','vgp_onok']) window.addEventListener(event,activateShortcut,true);
+  try { hubW().__x360SysWin = window; } catch (err) { anotar('09-paginas-base', err); }
+  function sysPage() {
+    const W = hubW(), R = W.SP_REACT;
+    return W.__x360SysPage || (W.__x360SysPage = function ({ page, draw }) {
+      const [shown, setShown] = R.useState(page);
+      const same = !page || !shown || shown.identifier === page.identifier;
+      R.useLayoutEffect(() => {
+        if (same) { if (shown !== page) setShown(page); return; }
+        const w = W.__x360SysWin || window;
+        let done = false, frame = 0, t = 0;
+        const stop = () => { done = true; w.cancelAnimationFrame(frame); clearTimeout(t); if (W.__x360SysOpen === open) W.__x360SysOpen = null; };
+        const open = () => { if (done) return; stop(); setShown(page); };
+        W.__x360SysOpen = open;
+        frame = w.requestAnimationFrame(() => { clearTimeout(t); t = setTimeout(open, 0); }); t = setTimeout(open, 120);
+        return stop;
+      }, [page?.identifier, same]);
+      return draw(same ? page : shown);
+    });
+  }
+  window.addEventListener('vgp_onbuttondown', e => {
+    const d = e.detail || {}, W = hubW();
+    // A o derecha antes de que entre el contenido: entra ya, y Steam sigue con el botón como siempre
+    if ((d.button === 1 || d.button === 12) && W.__x360SysOpen) try { W.SP_REACTDOM.flushSync(W.__x360SysOpen); } catch { W.__x360SysOpen?.(); }
+  }, true);
+  function setPatchRoute(props) {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT;
+    const cache = W.__x360SetTypeCache || (W.__x360SetTypeCache = new Map());
+    const inner = (t, f) => typeof t === 'function' ? f(t)
+      : t?.$$typeof && String(t.$$typeof).includes('memo') ? { ...t, type: inner(t.type, f) }
+      : t?.render ? { ...t, render: f(t.render) } : t;
+    const fixPages = pages => {
+      const out = pages.map(p => {
+        // (aquí la página trae `route`; más abajo Steam la pasa a `identifier`)
+        if (!p || (p.route || p.identifier) !== '/settings/customization' || p.__x360) return p;
+        const impl = W.__x360Impl?.XboxSettings;
+        if (!impl) return p;
+        return { ...p, __x360: true, content: R.createElement(R.Fragment, null, p.content, R.createElement(impl, { key: 'x360-xbox' })) };
+      });
+      if (!out.some(p => p && (p.route || p.identifier) === SET_SC_ROUTE))
+        out.push({ visible: true, title: 'Shortcuts', icon: R.createElement('div'), content: null, route: SET_SC_ROUTE });
+      return out;
+    };
+    // la fila de Shortcuts: la de Steam cambia de página con solo pasar el mando (onClick en onGamepadFocus); a esta se le saca
+    // el onClick (así pasar por encima no hace nada) y A abre la Guía derecha
+    const itemCache = W.__x360SetItemCache || (W.__x360SetItemCache = new Map());
+    const setItemComp = Orig => {
+      if (!Orig || Orig.__x360sc) return Orig;
+      let w = itemCache.get(Orig);
+      if (!w) {
+        w = function (p) {
+          if (!String(p?.id || '').endsWith(SET_SC_ROUTE)) return R.createElement(Orig, p);
+          return R.createElement(Orig, { ...p, onClick: undefined, onActivate: setShortcutsOpen, onOKActionDescription: 'Select' });
+        };
+        w.__x360sc = true;
+        itemCache.set(Orig, w);
+      }
+      return w;
+    };
+    const wrap = (el, depth) => {
+      if (!el || !el.type || typeof el.type === 'string' || el.type.__x360w || depth > 8) return;
+      const orig = el.type;
+      let w = cache.get(orig);
+      if (!w) {
+        w = inner(orig, fn => function (...a) {
+          const ret = fn.apply(this, a);
+          try {
+            // primero el que reparte las filas (PageListItemComponent), después la lista de páginas, y se sigue bajando
+            // hasta el que reparte las filas
+            const itemEl = A.findInReactTree(ret, x => x?.props?.PageListItemComponent);
+            if (itemEl) {
+              itemEl.props.PageListItemComponent = setItemComp(itemEl.props.PageListItemComponent);
+              const draw = itemEl.props.renderPageContent;
+              if (typeof draw === 'function' && !draw.__x360) {
+                const f = (page, ref, Comp) => R.createElement(sysPage(), { page, draw: p => draw(p, ref, Comp) });
+                f.__x360 = true; itemEl.props.renderPageContent = f;
+              }
+            }
+            const pagesEl = itemEl ? null : A.findInReactTree(ret, x => Array.isArray(x?.props?.pages));
+            if (pagesEl) { pagesEl.props.pages = fixPages(pagesEl.props.pages); wrap(pagesEl, depth + 1); }
+            else if (!itemEl && ret?.type && typeof ret.type !== 'string') wrap(ret, depth + 1);
+          } catch (err) { anotar('setPatchRoute', err); }
+          return ret;
+        });
+        if (w) w.__x360w = true;
+        cache.set(orig, w);
+      }
+      el.type = w;
+    };
+    try { wrap(props?.children, 0); } catch (err) { anotar('setPatchRoute', err); }
+    return props;
+  }
+  const BLADE_FINISHES = ['Silver', 'Pearl', 'Graphite', 'Black', 'Blue', 'Bronze'];
+  const BLADE_FINISH_KEY = 'x360-blade-finish';
+  function bladeFinish() {
+    try {
+      const value = localStorage.getItem(BLADE_FINISH_KEY);
+      if (BLADE_FINISHES.includes(value)) return value;
+    } catch (err) { anotar('bladeFinish', err); }
+    return BLADE_FINISHES[0];
+  }
+  function paintBlades(value) {
+    const html = document.documentElement;
+    if (value === BLADE_FINISHES[0]) html.removeAttribute('data-x360-finish');
+    else html.dataset.x360Finish = value;
+  }
+  paintBlades(bladeFinish());
+
+  // La misma preferencia que System > 24-hour clock. Forzar h23 evita
+  // que medianoche se muestre como 24:00 en algunos idiomas.
+  const clock12 = new Intl.DateTimeFormat('en-US', { hourCycle: 'h12', hour: 'numeric', minute: '2-digit' });
+  const clock24 = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  function clockText(date = new Date()) {
+    return (hubW().settingsStore?.friendSettings?.b24HourClock ? clock24 : clock12).format(date);
+  }
+
+  function XboxSettings() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const [finish, setFinish] = R.useState(bladeFinish);
+    const [skin, setSkin] = R.useState(guideSkin);
+    const opts = GUIDE_SKINS.map(([data, label]) => ({ data, label }));
+    return h('div', { className: 'DialogControlsSection DialogLabelledControlsSection DialogSettingsSection x360-xbox-settings' },
+      h('div', { className: 'SettingsDialogSubHeader' }, 'Xbox'),
+      h(A.DropdownItem, {
+        label: 'Blade Color', description: 'Metal finish for the dashboard blades and side panels.',
+        rgOptions: BLADE_FINISHES.map(data => ({ data, label: data })), selectedOption: finish,
+        onChange: o => {
+          if (!BLADE_FINISHES.includes(o?.data)) return;
+          try { localStorage.setItem(BLADE_FINISH_KEY, o.data); } catch (err) { anotar('XboxSettings', err); }
+          paintBlades(o.data);
+          setFinish(o.data);
+        },
+      }),
+      h(A.DropdownItem, {
+        label: 'Guide Skin', description: 'The look of the Guide (F1 / Xbox button), from the Xbox 360 themes.',
+        rgOptions: opts, selectedOption: skin,
+        onChange: o => { try { localStorage.setItem(GUIDE_SKIN_KEY, o.data); } catch (err) { anotar('XboxSettings', err); } setSkin(o.data); },
+      }));
+  }
+  // el foco de Steam entra a la página nueva recién con el primer movimiento: se lo damos al elegido apenas aparece
+  // (y si Steam lo vuelve a poner en otro lado, ej. en los botones de las blades, en los primeros 1,5s se lo devolvemos)
+  // Ojo: además del foco del navegador se mira lo elegido de la NAVEGACIÓN de Steam. Al cambiar de blade Steam a veces deja
+  // elegida la opción de la página que se va; cuando esa página desaparece, Steam se queda sin nada elegido y el siguiente
+  // botón del mando solo "despierta" la navegación (con sonido) y se pierde: había que tocar L2/R2 dos veces.
+  function steamNavNode() {
+    try {
+      const F = hubW().FocusNavController;
+      const c = F.GetActiveContext?.() || F.m_ActiveContext;
+      const tr = c?.m_LastActiveNavTree;
+      if (tr?.id !== 'GamepadUI_Full_Root') return undefined; // otro árbol (menú, popup): no se toca
+      const n = tr.GetLastFocusedNode?.();
+      return n ? (n.Element || n.m_element || null) : null;
+    } catch { return undefined; }
+  }
+  function hubFocus(getEl) {
+    const t0 = performance.now();
+    let inside = false;
+    (function tick() {
+      const el = getEl();
+      const page = el?.closest('.x360-page');
+      if (el && page && el.isConnected && !page.closest(S('.TopLevelTransition.Exit'))) {
+        if (page.ownerDocument.querySelector(inside ? HEADER_FOCUS : SEARCH_FOCUS)) return;
+        const node = steamNavNode(), act = el.ownerDocument.activeElement;
+        if (!page.contains(act) || (node !== undefined && !(node && node.isConnected && page.contains(node)))) {
+          el.focus({preventScroll:page.classList.contains('x360-played')});
+          // con otra ventana adelante (ej. se tocó un aviso) focus() no le avisa a Steam y el mando seguía en la página vieja
+          const now = steamNavNode();
+          if (now && !page.contains(now)) try { navNodeFor(el)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch (err) { anotar('hubFocus', err); }
+        } else inside = true;
+      }
+      if (performance.now() - t0 < 2000) setTimeout(tick, 60);
+    })();
+  }
+  // System es de Steam y a veces no toma el foco al llegar con LT/RT: se le da a la sección elegida, una sola vez
+  function sysFocus(index) {
+    const t0 = performance.now();
+    (function tick() {
+      if (target >= 0 ? target !== index : active !== index) return; // ya se fue a otra blade
+      const list = [...document.querySelectorAll(S('#Main .PagedSettingsDialog_PageList'))].find(l => !l.closest(S('.TopLevelTransition.Exit')));
+      const node = steamNavNode();
+      if (list && node !== undefined) {
+        if (document.querySelector(SEARCH_FOCUS)) return;
+        const page = list.closest(S('.TopLevelTransition')) || list.parentElement;
+        if (node?.isConnected && page.contains(node)) return;
+        const row = list.querySelector('[role="tab"][aria-selected="true"]') || list.querySelector('[role="tab"]');
+        if (row) try { navNodeFor(row)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch (err) { anotar('sysFocus', err); }
+      }
+      if (performance.now() - t0 < 2500) setTimeout(tick, 40);
+    })();
+  }
+  // mouse en el menú y en Achievements: pasar por arriba elige (solo si el mouse se movió de verdad)
+  function hubHover(e) {
+    if ((e.movementX || e.movementY) && e.currentTarget && e.currentTarget.ownerDocument.activeElement !== e.currentTarget) e.currentTarget.focus();
+  }
+  let hubWheelAt = 0;
+  document.addEventListener('wheel', e => {
+    const list = e.target?.closest?.('#Main :is(.xf-list, .xm-list, .xp-list, .xa-games, .xa-grid)');
+    if (!list) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (!e.deltaY || now - hubWheelAt < 70) return;
+    hubWheelAt = now;
+    const rowSelector = '.xh-opt,.xp-row,.xa-game,.xa-tile';
+    const opts = [...list.querySelectorAll(rowSelector)];
+    if (!opts.length) return;
+    let i = opts.indexOf(list.ownerDocument.activeElement?.closest?.(rowSelector));
+    if (i < 0) i = opts.findIndex(o => o.classList.contains('sel'));
+    const step = list.classList.contains('xa-grid') ? ACH_COLS : 1;
+    const n = i < 0 ? 0 : Math.max(0, Math.min(opts.length - 1, i + Math.sign(e.deltaY) * step));
+    if (n !== i) opts[n].focus({preventScroll:true});
+  }, { capture: true, passive: false });
+  function hubStats() {
+    const W = hubW();
+    let unlocked = 0, total = 0, perfect = 0, games = 0;
+    try {
+      for (const a of W.appAchievementProgressCache.m_achievementProgress.mapCache.values()) {
+        if (!a?.total) continue;
+        unlocked += a.unlocked; total += a.total; if (a.all_unlocked) perfect++;
+      }
+    } catch (err) { anotar('hubStats', err); }
+    try { for (const o of W.appStore.m_mapApps.values()) if (o?.app_type === 1 || o?.app_type === NON_STEAM) games++; } catch (err) { anotar('hubStats', err); }
+    let name = '', avatar = '';
+    try { const p = W.friendStore.m_FriendsUIFriendStore.m_self.persona; name = p.m_strPlayerName || ''; avatar = p.avatar_url_full || p.avatar_url_medium || ''; } catch (err) { anotar('hubStats', err); }
+    return { unlocked, total, perfect, games, name, avatar };
+  }
+  // La página va dentro del área de Steam (con un portal afuera, el teclado no le llega). Steam la mete en contenedores
+  // que cambian la referencia de posición (will-change: transform), así que se ubica midiendo: una caja invisible en
+  // .BasicUiRoot (#x360-page-probe, mismas medidas que la lista de Games) dice dónde tiene que quedar.
+  // Se mide con offsetLeft/offsetTop (posiciones de diseño, sin transformaciones): Steam hace entrar cada página
+  // agrandándola de 95% a 100%, y medir con getBoundingClientRect en medio de eso la dejaba corrida y después saltaba.
+  function hubPlace(el) {
+    const doc = el?.ownerDocument, r = el?.isConnected && doc.querySelector(S('.BasicUiRoot'));
+    if (!r) return;
+    let probe = doc.getElementById('x360-page-probe');
+    if (!probe) { probe = doc.createElement('div'); probe.id = 'x360-page-probe'; probe.setAttribute('aria-hidden', 'true'); }
+    if (probe.parentElement !== r) r.append(probe);
+    if (!probe.offsetWidth) return;
+    let x = 0, y = 0, e = el.offsetParent;
+    while (e && e !== r) { x += e.offsetLeft + e.clientLeft; y += e.offsetTop + e.clientTop; e = e.offsetParent; }
+    if (e !== r) return; // no cuelga de .BasicUiRoot: no se toca
+    el.style.width = probe.offsetWidth + 'px'; el.style.height = probe.offsetHeight + 'px';
+    el.style.left = (probe.offsetLeft - x) + 'px'; el.style.top = (probe.offsetTop - y) + 'px';
+  }
+  // se acomoda al montar y cada vez que cambia el lugar: tamaño de ventana, blades afuera/adentro (data-x360-sub), blade
+  // Lo elegido se sigue por la clase 'gpfocus' que pone la navegación de Steam (MutationObserver) y además por 'focusin':
+  // los eventos de foco del navegador NO llegan cuando la ventana principal no tiene el foco del sistema (ej. después del
+  // menú F1, que es otra vista) y el resaltado se quedaba trabado en otra opción. fn recibe { target: elemento elegido }.
+  function useFocusIn(R, pageRef, fn) {
+    const fnRef = R.useRef(fn);
+    fnRef.current = fn;
+    R.useEffect(() => {
+      const el = pageRef.current;
+      if (!el) return;
+      const h = e => { try { fnRef.current(e); } catch (err) { anotar('useFocusIn', err); } };
+      el.addEventListener('focusin', h);
+      const win = el.ownerDocument.defaultView || window;
+      const mo = new win.MutationObserver(recs => {
+        for (const r of recs) if (r.target.classList?.contains('gpfocus') && !r.target.querySelector('.gpfocus')) { h({ target: r.target }); break; }
+      });
+      mo.observe(el, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      return () => { el.removeEventListener('focusin', h); mo.disconnect(); };
+    }, []);
+  }
+  function xuFade(page) {
+    if (!page) return;
+    const groups = {};
+    for (const im of page.querySelectorAll(':scope > .xu-st')) (groups[/\/tray-[^/]*$/.test(im.src) ? 't' : 'm'] ||= []).push(im);
+    for (const list of Object.values(groups)) {
+      for (const im of list) {
+        const to = im.classList.contains('on') ? 1 : 0;
+        if (im.__xuTo === undefined) { im.__xuTo = to; continue; } // recién puesto: queda como está
+        const a = im.__xuAnim;
+        let from = im.__xuTo;
+        if (a && a.playState === 'running') { const p = a.effect.getComputedTiming().progress; if (p != null) from = a.__from + (a.__to - a.__from) * p; }
+        try { a?.cancel(); } catch (err) { anotar('xuFade', err); }
+        im.__xuAnim = null;
+        im.__xuTo = to;
+        if (Math.abs(from - to) < 0.002) continue;
+        const b = im.animate([{ opacity: from }, { opacity: to }], { duration: 217, easing: 'linear' });
+        b.__from = from; b.__to = to;
+        im.__xuAnim = b;
+      }
+    }
+  }
+  function useXuFade(R, pageRef, key) {
+    R.useLayoutEffect(() => { try { xuFade(pageRef.current); } catch (err) { anotar('useXuFade', err); } }, [key]);
+  }
+  function useHubPlace(R, pageRef) {
+    R.useLayoutEffect(() => {
+      const el = pageRef.current;
+      const f = () => { try { hubPlace(el); } catch (err) { anotar('useHubPlace', err); } };
+      f();
+      const win = el?.ownerDocument?.defaultView || window;
+      const r = el?.ownerDocument?.querySelector(S('.BasicUiRoot'));
+      // al cambiar de blade se acomoda en el cuadro siguiente (antes medía en el medio del cambio y trababa la animación);
+      // como va antes de dibujar ese cuadro, no se ve saltar
+      let raf = 0;
+      const later = () => { if (!raf) raf = win.requestAnimationFrame(() => { raf = 0; f(); }); };
+      const mo = r ? new win.MutationObserver(later) : null;
+      mo?.observe(r, { attributes: true, attributeFilter: ['data-x360-sub', 'data-x360-detail', 'data-x360-foto', 'data-blade'] });
+      const t1 = setTimeout(later, 120);
+      win.addEventListener('resize', f);
+      // la caja de medida cambia de tamaño sin 'resize' (escala de Steam, "Automatically Scale UI": Home quedaba chico; 2026-12-11)
+      const probe = el?.ownerDocument?.getElementById('x360-page-probe');
+      const ro = probe && win.ResizeObserver ? new win.ResizeObserver(later) : null;
+      ro?.observe(probe);
+      // y el marco donde Steam mete la página: si cambia después de medir, el menú quedaba corrido (volver de una foto; 2026-12-25)
+      if (el?.offsetParent) ro?.observe(el.offsetParent);
+      return () => { clearTimeout(t1); if (raf) win.cancelAnimationFrame(raf); mo?.disconnect(); ro?.disconnect(); win.removeEventListener('resize', f); };
+    }, []);
+  }
+  // opciones de cada menú (como la 360: Home solo Friends, Games la biblioteca y logros, Media fotos y música)

@@ -1,0 +1,107 @@
+  // Piezas que usan las animaciones de las blades: cuadros de la 360 (animRows, animIn, animStart), fundidos y brillo.
+  // La copia del fondo saliente se desplaza junto con su propio color de Marketplace.
+  function mountWipe(background, holder, inner, info) {
+    const tone = nav.querySelector(':scope > .x360-market-tone');
+    if (info.market && tone) inner.append(tone.cloneNode(false));
+    (tone || background).after(holder);
+  }
+  function runFade(info) {
+    if (!info) return;
+    const background = nav.querySelector(':scope > .x360-blade-background');
+    if (!background) return;
+    if (wipe) { wipe.getAnimations?.({ subtree: true }).forEach(x => x.cancel()); wipe.remove(); }
+    const holder = document.createElement('div');
+    holder.className = 'x360-wipe';
+    holder.setAttribute('aria-hidden', 'true');
+    const inner = document.createElement('div');
+    inner.className = 'x360-wipe-in';
+    inner.style.cssText = 'left:0;right:0';
+    for (const [v, val] of info.colors) inner.style.setProperty(v, val);
+    const ripples = document.createElement('div');
+    ripples.className = 'x360-blade-background';
+    swirlSnap(ripples);
+    inner.append(ripples);
+    holder.append(inner);
+    mountWipe(background, holder, inner, info);
+    wipe = holder;
+    const a = holder.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FLY_MS, easing: 'ease-out', fill: 'forwards' });
+    a.onfinish = a.oncancel = () => { holder.remove(); if (wipe === holder) wipe = null; };
+  }
+  function moveJewel(from) {
+    jewel.getAnimations().forEach(a => a.cancel());
+    if (!from) return; // hacia la izquierda la blade nueva no se mueve: el brillo aparece directo en su lugar
+    const end = jewel.getBoundingClientRect();
+    // centro de la blade de la derecha (blade_grey_rt) -> centro de la blade abierta (blade_grey_cut)
+    const dx = (from.left + from.width * 0.46) - (end.left + end.width * 0.52);
+    jewel.animate([{ translate: dx + 'px 0' }, { translate: '0 0' }], { duration: SLIDE_MS, easing: SLIDE_EASE });
+  }
+  const FR = 1000 / 60;
+  let ANIM = null;
+  try { fetch(BASE + 'animaciones-360.json').then(r => r.json()).then(j => { ANIM = j; }).catch(err => anotar('03-animaciones-base', err)); } catch (err) { anotar('03-animaciones-base', err); }
+  // x en la escena de la blade gris de cada blade a la derecha (blade_N_grey_rt) y abierta/a la izquierda
+  // (blade_N_grey_left)
+  const SLOTS = { '1888': { open: { 2: 70.33, 3: 114.143, 4: 160.704 }, right: { 2: 804.585, 3: 855.085, 4: 905.085 } }, '6717': { open: { 1: 65.537 }, right: { 1: 804 } } };
+  const SND = { 'dash_BladeSwitch_1.xma': 'x360_blade1.wav', 'dash_BladeSwitch_2.xma': 'x360_blade2.wav', 'dash_BladeSwitch_3.xma': 'x360_blade3.wav',
+    'dash_BladeSwitch_4.xma': 'x360_blade4.wav', 'dash_BladeLand.xma': 'x360_bladeland.wav', 'dash_2ndLevelOpen.xma': 'x360_open2.wav',
+    'dash_2ndLevelClose.xma': 'x360_close2.wav', 'dash_3rdLevelOpen.xma': 'x360_open3.wav', 'dash_3rdLevelClose.xma': 'x360_close3.wav' };
+  const TOP_FACE = 'url("' + BASE + 'blades-assets/blade_grey_cut.svg")', TOP_BACK = 'url("' + BASE + 'blades-assets/blade_top_back.svg")';
+  const TWEENS = [['right_bend_blade_tween', 'rt', 41, 165.5], ['straight_blade_tween', 'straight', 14, 164.5], ['left_bend_blade_tween', 'left', 47, 165]];
+  function switchAnim(from, to) {
+    if (!ANIM || Math.abs(to - from) !== 1) return null;
+    const set = Math.min(from, to) === 0 ? '6717' : '1888', k = set === '6717' ? 1 : 0;
+    const a = ANIM[set]?.[(from + k) + 'To' + (to + k)];
+    return a ? { a, set } : null;
+  }
+  // cuadros clave de un elemento: [{ f, e, v: { Position: [x, y], Show: 1, ... } }]
+  function animRows(a, id) {
+    const t = a?.t?.[id]; if (!t) return null;
+    return t.k.map(r => { const v = {}; let i = 2; for (const p of t.p) { const n = p === 'Position' || p === 'Scale' ? 2 : 1; v[p] = n === 2 ? [r[i], r[i + 1]] : r[i]; i += n; } return { f: r[0], e: r[1], v }; });
+  }
+  const easeOf = e => e === 1 ? 'steps(1, end)' : e === 2 ? 'ease-in-out' : 'linear';
+  function animFrames(list, len, fn, step) {
+    const out = list.map(r => Object.assign({ offset: Math.max(0, Math.min(1, r.f / len)), easing: step ? 'steps(1, end)' : easeOf(r.e) }, fn(r.v)));
+    if (out[0].offset > 0) out.unshift(Object.assign({}, out[0], { offset: 0 }));
+    if (out[out.length - 1].offset < 1) out.push(Object.assign({}, out[out.length - 1], { offset: 1 }));
+    return out;
+  }
+  // el contenido nuevo: cuándo empieza a aparecer y cuánto tarda (TabN, opacidad de 0 a 1)
+  function animIn(a) {
+    for (const id of Object.keys(a.t)) {
+      if (!/^Tab\d$/.test(id)) continue;
+      const r = animRows(a, id);
+      for (let i = 1; i < r.length; i++) if ((r[i - 1].v.Opacity ?? 1) === 0 && r[i].v.Opacity > 0) return { at: r[i - 1].f * FR, dur: (r[i].f - r[i - 1].f) * FR };
+    }
+    return null;
+  }
+  const TAB_IN = { 1: [[13, 5], [13, 5]], 2: [[12, 6], [12, 6]], 3: [[12, 6], [10, 6]] };
+  function tabIn(sw, from, to) {
+    const t = sw.set === '1888' && TAB_IN[Math.min(from, to)]?.[to > from ? 0 : 1];
+    return t ? { at: t[0] * FR, dur: t[1] * FR } : animIn(sw.a);
+  }
+  function animStart(list) {
+    const x = list.find(y => y && y.ready);
+    if (!x) return Promise.resolve(0);
+    return x.ready.then(() => x.startTime == null ? 0 : Math.max(0, (document.timeline.currentTime ?? 0) - x.startTime), () => 0);
+  }
+  function animSounds(a, names, ready) {
+    const list = [];
+    // suena cuando File cambia a un sonido (si el cuadro siguiente repite el mismo nombre, no vuelve a sonar)
+    for (const id of Object.keys(a.t)) if (names.test(id)) { let prev = null; for (const r of animRows(a, id)) { const w = SND[r.v.File]; if (w && r.v.File !== prev) list.push([r.f, w]); prev = r.v.File; } }
+    list.sort((x, y) => x[0] - y[0]);
+    list.forEach(([f, w], i) => {
+      if (!i && f === 0) return /open|close/i.test(w) ? levelSound(w) : bladeSound(w);
+      const play = lag => setTimeout(() => { bypassSwap = true; try { sound(w); } finally { bypassSwap = false; } }, Math.max(0, f * FR - lag));
+      if (ready) ready.then(play); else play(0);
+    });
+    return list.length > 0;
+  }
+  let swState = null;
+  let lastMouse = '';
+  document.addEventListener('mousemove', e => {
+    const k = e.screenX + ',' + e.screenY;
+    if (k !== lastMouse && lastMouse) {
+      if (root?.hasAttribute('data-x360-nohover')) root.removeAttribute('data-x360-nohover');
+      document.querySelector(S('#Main .PagedSettingsDialog_PageList[data-x360-sys-nohover]'))?.removeAttribute('data-x360-sys-nohover');
+    }
+    lastMouse = k;
+  }, true);

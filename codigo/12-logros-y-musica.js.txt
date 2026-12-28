@@ -1,0 +1,316 @@
+  // Achievements, Played Games y Music.
+  // ── Achievements ──
+  let achPide = 0; // juego en el que tiene que abrir (Achievements de la Guía de un juego)
+  function achFetch(appid) {
+    if (achLists.has(appid)) return Promise.resolve(achLists.get(appid));
+    const W = hubW();
+    return Promise.race([W.SteamClient.Apps.GetMyAchievementsForApp(String(appid)), new Promise(r => setTimeout(() => r(null), 6000))])
+      .then(r => {
+        let d = r;
+        try { if (typeof r === 'string') d = JSON.parse(r); } catch { d = null; }
+        const list = d?.data?.rgAchievements || null;
+        if (list) achLists.set(appid, list);
+        return list;
+      }).catch(() => null);
+  }
+  function achGames() {
+    const W = hubW();
+    const out = [];
+    try {
+      for (const a of W.appAchievementProgressCache.m_achievementProgress.mapCache.values()) {
+        if (!a?.total) continue;
+        const ov = W.appStore.GetAppOverviewByAppID(a.appid);
+        // Steam guarda logros de títulos que ya no están en la biblioteca.
+        out.push({ appid: a.appid, name: ov?.display_name || 'Steam App ' + a.appid, ov, unlocked: a.unlocked, total: a.total, last: ov?.rt_last_time_played || 0 });
+      }
+    } catch (err) { anotar('achGames', err); }
+    return out.sort((x, y) => y.last - x.last || x.name.localeCompare(y.name));
+  }
+  // "All Games": se piden los logros de cada juego de a uno (≈0,3s cada uno), en el mismo orden de la lista; la grilla
+  // solo crece al final (no se reordena mientras mirás)
+  function achLoadAll(games) {
+    if (achAllRun) return;
+    achAllRun = (async () => {
+      for (const g of games) {
+        if (!achWaiters.size) break;
+        if (achLists.has(g.appid) || !g.unlocked) continue;
+        await achFetch(g.appid);
+        achWaiters.forEach(f => { try { f(); } catch (err) { anotar('achLoadAll', err); } });
+      }
+    })().finally(()=>{ achAllRun=null; achWaiters.forEach(f=>f()); });
+  }
+  const ACH_COLS = 6;
+  function AchPage() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const [games] = R.useState(achGames);
+    const [failed,setFailed] = R.useState(null);
+    const [gi, setGi] = R.useState(() => games.findIndex(g => +g.appid === achPide) + 1); // juego elegido (0 = All Games)
+    const [tile, setTile] = R.useState(-1);     // logro con foco (-1 = foco en la lista de juegos)
+    const [, bump] = R.useState(0);
+    const pageRef = R.useRef(null);
+    useHubPlace(R, pageRef);
+    const q = sel => pageRef.current?.querySelector(sel);
+    const giRef = R.useRef(gi);
+    const [first,setFirst] = R.useState(0);
+    const [firstGame,setFirstGame] = R.useState(Math.max(0, gi - 2));
+    const [detail,setDetail] = R.useState(false);
+    const reveal = (top,row) => Math.max(0,Math.min(row, Math.max(top,row-2)));
+    R.useLayoutEffect(() => {
+      const list = q('.xa-games'), grid = q('.xa-grid');
+      if (list) list.style.setProperty('--x360-first', firstGame);
+      if (grid) grid.style.setProperty('--x360-first', Math.min(first,1));
+    }, [first,firstGame,gi,tile]);
+    R.useEffect(() => {
+      const pedido = achPide ? giRef.current : 0; achPide = 0;
+      hubFocus(() => pageRef.current?.querySelectorAll('.xa-game')[pedido]);
+      const f = () => { if (!giRef.current) bump(n => n + 1); };
+      achWaiters.add(f);
+      return () => achWaiters.delete(f);
+    }, []);
+    // logros del juego elegido (se piden 150ms después de quedarse quieto en él)
+    R.useEffect(() => {
+      if (gi === 0) { achLoadAll(games); bump(n=>n+1); return; }
+      const g = games[gi - 1];
+      if (!g || achLists.has(g.appid)) return;
+      let live = true;
+      setFailed(null);
+      const t = setTimeout(() => achFetch(g.appid).then(list => {
+        if (!live || giRef.current !== gi) return;
+        if (!list) setFailed(g.appid);
+        bump(n=>n+1);
+      }),150);
+      return () => { live=false; clearTimeout(t); };
+    }, [gi]);
+    // juego o logro elegido: con 'focusin' del DOM (ver HubPage)
+    useFocusIn(R, pageRef, e => {
+      const g = e.target.closest?.('.xa-game');
+      if (g) {
+        const i = [...pageRef.current.querySelectorAll('.xa-game')].indexOf(g);
+        if (i < 0) return;
+        giRef.current = i; setGi(i); setTile(-1); setDetail(false);
+        setFirstGame(v=>reveal(v,i)); setFirst(0);
+        const gr = q('.xa-grid'); if (gr) gr.style.setProperty('--x360-first', 0);
+
+        return;
+      }
+      const t = e.target.closest?.('.xa-tile');
+      if (t) {
+        const n = Number(t.dataset.index);
+        if (Number.isInteger(n)) { setTile(n); setFirst(v=>reveal(v,Math.floor(n/ACH_COLS))); }
+      }
+    });
+    const tot = games.reduce((s, g) => ({ u: s.u + g.unlocked, t: s.t + g.total }), { u: 0, t: 0 });
+    let items = [];
+    if (gi === 0) {
+      for (const g of games) { const l = achLists.get(g.appid); if (l) for (const a of l) if (a.bAchieved) items.push({ a, g }); }
+    } else {
+      const g = games[gi - 1];
+      const l = g && achLists.get(g.appid);
+      if (l) items = [...l].sort((x, y) => (y.bAchieved - x.bAchieved) || (y.bAchieved ? y.rtUnlocked - x.rtUnlocked : 0)).map(a => ({ a, g }));
+    }
+    const loading = gi === 0 ? items.length === 0 && !!achAllRun : !achLists.has(games[gi - 1]?.appid);
+    // cabecera: el juego (o All Games) y su cuenta; con el foco en un logro, el logro
+    const cur = tile >= 0 ? items[tile] : null;
+    const head = cur
+      ? [h('div', { key: 1, className: 'xa-h1' }, cur.a.strName + (gi === 0 ? '  ·  ' + cur.g.name : '')),
+         h('div', { key: 2, className: 'xa-h2' }, (cur.a.bHidden && !cur.a.bAchieved) ? 'Hidden achievement' : (cur.a.strDescription || '')),
+         h('div', { key: 3, className: 'xa-hr' }, cur.a.bAchieved ? 'Unlocked ' + new Date(cur.a.rtUnlocked * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Locked')]
+      : gi === 0
+        ? [h('div', { key: 1, className: 'xa-h1' }, 'All Games'), h('div', { key: 2, className: 'xa-h2' }, tot.u.toLocaleString('en-US') + ' achievements'),
+           h('div', { key: 3, className: 'xa-hr' }, tot.u.toLocaleString('en-US') + ' / ' + tot.t.toLocaleString('en-US'))]
+        : [h('div', { key: 1, className: 'xa-h1' }, games[gi - 1].name), h('div', { key: 2, className: 'xa-h2' }, games[gi - 1].total + ' achievements'),
+           h('div', { key: 3, className: 'xa-hr' }, games[gi - 1].unlocked + ' / ' + games[gi - 1].total)];
+    const icon = g => { try { return W.appStore.GetIconURLForApp(g.ov) || ''; } catch { return ''; } };
+    const rows = [];
+    // Tres filas visibles y una de reserva a cada lado para la navegación de Steam.
+    const start = Math.max(0,first-1);
+    for (let i = start*ACH_COLS; i < Math.min(items.length,(first+4)*ACH_COLS); i += ACH_COLS) rows.push(items.slice(i, i + ACH_COLS));
+    const page = h('div', { className: 'x360-page x360-ach', 'data-x360-skip': '', ref: pageRef },
+      // segunda línea: texto a la izquierda (se corta con …) y cuenta/fecha a la derecha, sin pisarse
+      h('div', { className: 'xa-head' }, head[0], h('div', { className: 'xa-hrow' }, head[1], head[2])),
+      h(A.Focusable, { className: 'xa-body', 'flow-children': 'row' },
+        h(A.Focusable, { className: 'xa-games', 'flow-children': 'column' },
+          [{ all: true }, ...games].map((g, i) => h(A.Focusable, {
+            key: g.all ? 'all' : g.appid, className: 'xa-game' + (gi === i ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+            onActivate: () => { if (i === gi) q('.xa-tile')?.focus(); },
+          }, h('img', { src: g.all ? BASE+'imagenes/360/ico_64x_allgames.png' : icon(g)||GL_NOICON, alt: '', loading: 'lazy',onError:e=>{if(e.currentTarget.src!==GL_NOICON)e.currentTarget.src=GL_NOICON;} }), shineEl(h)))),
+        h('i',{className:'xa-rail','aria-hidden':true,'data-row':gi-firstGame,style:{'--row':gi-firstGame}}),
+        firstGame+3 < games.length+1 && h('i',{className:'xa-arrow xa-left'}),
+        (first+3)*ACH_COLS < items.length && h('i',{className:'xa-arrow xa-right'}),
+        h('div', { className: 'xa-gridwrap' },
+          h(A.Focusable, { className: 'xa-grid', 'flow-children': 'column' },
+            loading && !items.length ? h('div', { className: 'xa-empty' }, failed && failed===games[gi-1]?.appid ? 'Could not load achievements.' : 'Loading…') : !items.length ? h('div', { className: 'xa-empty' }, 'No achievements yet') : null,
+            rows.map((row, ri) => h(A.Focusable, { key: start+ri, className: 'xa-row', 'flow-children': 'row', navEntryPreferPosition: 2 },
+              row.map((it, ci) => {
+                const n = (start+ri) * ACH_COLS + ci;
+                return h(A.Focusable, {
+                  key: (it.g.appid) + ':' + it.a.strID, className: 'xa-tile' + (it.a.bAchieved ? '' : ' locked') + (tile === n ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+                  'data-index':n,
+                  onActivate: () => setDetail(v=>!v),
+                  onCancel: () => { if (detail) setDetail(false); else q('.xa-game.sel')?.focus(); },
+                  onCancelActionDescription:'Back',
+                }, h('img', { src: it.a.strImage, alt: '', loading: 'lazy' }), shineEl(h));
+              })))),
+          detail && cur && h('div',{className:'xa-detail',onClick:()=>setDetail(false)},
+            h('img',{src:cur.a.strImage,alt:''}),
+            h('div',null,cur.g.name+'\n'+cur.a.strName+'\n\n'+(cur.a.bHidden && !cur.a.bAchieved ? 'Hidden achievement' : cur.a.strDescription||'')+'\n\n'+head[2].props.children))
+        )));
+    return page;
+  }
+  // scroll propio de las listas (sin barra), de a filas enteras: la de arriba nunca queda cortada por la mitad
+  function listScroll(box, opt) {
+    if (!box || !opt) return;
+    const rows = box.children, i = Array.prototype.indexOf.call(rows,opt);
+    if (i < 0) return;
+    // Music admite dos líneas y el chat cambia de ancho. Medir los bordes reales.
+    const bottom = opt.getBoundingClientRect().bottom, h = box.getBoundingClientRect().height;
+    let first = Math.min(i, Number(box.style.getPropertyValue('--x360-first')) || 0);
+    while (first < i && bottom - rows[first].getBoundingClientRect().top > h + .25) first++;
+    const dy = rows[first].getBoundingClientRect().top - rows[0].getBoundingClientRect().top;
+    box.style.setProperty('--x360-first', first);
+    box.style.setProperty('--x360-offset', -snapPx(dy) + 'px');
+  }
+  // ── Music (Media): las bandas sonoras de la biblioteca (Steam ya no tiene reproductor en Big Picture). Lista a la
+  // izquierda con la tapa del disco y a la derecha la tapa grande; A abre su página en la biblioteca, B vuelve al menú.
+  function musicList() {
+    const W = hubW(), AS = W.appStore, out = [];
+    try {
+      for (const o of AS.m_mapApps.values()) {
+        if (o?.app_type !== MUSIC_TYPE) continue;
+        const imgs = [];
+        for (const get of [() => AS.GetAlbumCoverURLsForApp(o)?.[0], () => AS.GetIconURLForApp(o), () => AS.GetVerticalCapsuleURLForApp(o)]) {
+          try { const u = get(); if (u && typeof u === 'string' && /^https?:/.test(u) && !imgs.includes(u)) imgs.push(u); } catch (err) { anotar('musicList', err); }
+        }
+        out.push({ appid: o.appid, name: o.display_name || '', imgs });
+      }
+    } catch (err) { anotar('musicList', err); }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // <img> que prueba la siguiente imagen si una falla (y si ninguna carga, queda el cuadro vacío de fondo)
+  function MusicImg(props) {
+    const W = hubW(), R = W.SP_REACT;
+    const [n, setN] = R.useState(0);
+    R.useEffect(() => setN(0), [props.imgs]);
+    const src = props.imgs[n];
+    return src ? R.createElement('img', { className: props.className, src, alt: '', onError: () => setN(i => i + 1) })
+      : R.createElement('div', { className: props.className });
+  }
+  // games_408_GamesList, List_twoline-icon_RightText: 6 filas de 70 en 450.
+  let playedBack = 0, playedTop = 0;
+  function playedHistory() {
+    const W = hubW(), progress = W.appAchievementProgressCache?.m_achievementProgress?.mapCache;
+    return [...W.appStore.m_mapApps.values()]
+      .filter(o=>o && [1,8,NON_STEAM].includes(o.app_type) && o.visible_in_game_list !== false &&
+        (o.rt_last_time_played>0 || o.minutes_playtime_forever>0))
+      .sort((a,b)=>(b.rt_last_time_played||0)-(a.rt_last_time_played||0) || (a.display_name||'').localeCompare(b.display_name||''))
+      .map(o=>{
+        const a = progress?.get(o.appid);
+        return { id:o.appid, name:o.display_name || 'Steam App '+o.appid,
+          info:[o.rt_last_time_played ? 'Last played '+glLast(o.rt_last_time_played) : '', o.minutes_playtime_forever ? glPlay(o.minutes_playtime_forever) : ''].filter(Boolean).join('  ·  '),
+          score:a?.total ? a.unlocked+' / '+a.total : '', icon:glImgList(o)[0] || GL_NOICON, app:o };
+      });
+  }
+  // (2026-12-18) LAG: "el.textContent = x" saca el texto y pone uno nuevo, y eso (por reglas :has de Steam) hacía recalcular
+  // la pantalla entera: ~27 ms en cada movida de las listas. Acá solo se cambian las letras del mismo texto (~10 veces menos),
+  // y nada si ya dice eso. Usar setTxt en todo lo que se actualiza al moverse.
+  function setTxt(el, s) {
+    if (!el) return;
+    s = String(s);
+    const f = el.firstChild;
+    if (f && f.nodeType === 3 && !f.nextSibling) { if (f.data !== s) f.data = s; }
+    else if (el.textContent !== s) el.textContent = s;
+  }
+  function PlayedPage() {
+    const W=hubW(), A=W.MILLENNIUM_API, R=W.SP_REACT, h=R.createElement;
+    const [games]=R.useState(playedHistory);
+    const [initial]=R.useState(()=>Math.max(0,games.findIndex(g=>g.id===playedBack)));
+    const page=R.useRef(null), top=R.useRef(playedBack ? playedTop : 0);
+    useHubPlace(R,page);
+    const frame = i => {
+      const box=page.current?.querySelector('.xp-list');
+      if (!box) return;
+      top.current=Math.min(i,Math.max(0,games.length-6),Math.max(top.current,i-5));
+      // en la primera fila (la única que la usa): puesta en la lista, las ~300 filas recalculaban su estilo en cada paso (50 ms)
+      box.firstElementChild.style.setProperty('--x360-first', top.current);
+      page.current.toggleAttribute('data-up', top.current > 0);
+      page.current.toggleAttribute('data-down', top.current + 6 < games.length);
+    };
+    // Recuperar la ventana de seis juegos antes de la primera pintura.
+    R.useLayoutEffect(()=>{
+      if (games.length) frame(initial);
+    },[]);
+    R.useEffect(()=>{
+      playedBack=playedTop=0;
+      hubFocus(()=>games.length ? page.current?.querySelectorAll('.xp-row')[initial] : page.current?.querySelector('.xp-empty'));
+      // Al arrancar, Steam todavía está leyendo iconos locales. Actualizar sólo
+      // los pendientes, sin volver a dibujar la lista ni mover el foco.
+      const pending=games.map((g,i)=>g.icon===GL_NOICON && g.app.app_type===NON_STEAM ? i : -1).filter(i=>i>=0);
+      if (!pending.length) return;
+      const timers=[450,1500,3500,6500,10000,14000,19000,25000].map(delay=>setTimeout(()=>{
+        const rows=page.current?.querySelectorAll('.xp-row');
+        if (!rows) return;
+        for (let k=pending.length-1;k>=0;k--) {
+          const i=pending[k], icon=glImgList(games[i].app)[0];
+          if (!icon) continue;
+          const img=rows[i]?.querySelector('img');
+          if(img) img.src=icon;
+          pending.splice(k,1);
+        }
+      },delay));
+      return ()=>timers.forEach(clearTimeout);
+    },[]);
+    useFocusIn(R,page,e=>{
+      const el=e.target.closest?.('.xp-row');
+      if (el && games.length) frame(Number(el.dataset.index));
+    });
+    return h('div',{className:'x360-page x360-played','data-x360-skip':'',ref:page},
+      h(A.Focusable,{className:'xp-list','flow-children':'column'},
+        games.length ? games.map((g,i)=>h(A.Focusable,{
+          key:g.id,className:'xp-row','data-index':i,noFocusRing:true,onMouseMove:hubHover,
+          onActivate:()=>{playedBack=g.id; playedTop=top.current; A.Navigation.Navigate('/library/app/'+g.id);},
+          onOKActionDescription:'Select'
+        },h('img',{src:g.icon,alt:'',loading:'lazy',onError:e=>{
+          const img=e.currentTarget;
+          if(img.src!==GL_NOICON) img.src=GL_NOICON;
+        },onLoad:e=>{
+          const img=e.currentTarget;
+          if(img.naturalWidth!==img.naturalHeight && img.src!==GL_NOICON) img.src=GL_NOICON;
+        }}),h('div',{className:'xp-text'},h('div',null,g.name),h('div',null,g.info)),
+        g.score && h('div',{className:'xp-score'},g.score,h('img',{src:BASE+'imagenes/360/played-gscore.svg',alt:'Steam achievements'})),shineEl(h)))
+        : h(A.Focusable,{className:'xp-empty',noFocusRing:true},'Your games will be listed here.')),
+      games.length>6 && h('div',{className:'xp-scroll','aria-hidden':true}));
+  }
+
+
+  function MusicPage() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const [list] = R.useState(musicList);
+    const [sel, setSel] = R.useState(0);
+    const pageRef = R.useRef(null);
+    useHubPlace(R, pageRef);
+    R.useEffect(() => { hubFocus(() => pageRef.current?.querySelectorAll('.xh-opt')[0]); }, []);
+    useFocusIn(R, pageRef, e => {
+      const opt = e.target.closest?.('.xh-opt');
+      const i = opt ? [...pageRef.current.querySelectorAll('.xh-opt')].indexOf(opt) : -1;
+      if (i < 0) return;
+      setSel(i);
+      listScroll(pageRef.current.querySelector('.xm-list'), opt);
+    });
+    const cur = list[sel];
+    return h('div', { className: 'x360-page x360-hub x360-music', 'data-x360-skip': '', ref: pageRef },
+      h('div', { className: 'xh-left' },
+        h('div', { className: 'xm-count' }, list.length === 1 ? '1 soundtrack' : list.length + ' soundtracks'),
+        list.length
+          ? h(A.Focusable, { className: 'xh-opts xm-list', 'flow-children': 'column' },
+            list.map((m, i) => h(A.Focusable, {
+              key: m.appid, className: 'xh-opt' + (sel === i ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+              onActivate: () => { try { A.Navigation.Navigate('/library/app/' + m.appid); } catch (err) { anotar('MusicPage', err); } },
+              onOKActionDescription: 'Open',
+            }, h(MusicImg, { className: 'xm-thumb', imgs: m.imgs }), h('span', null, m.name), shineEl(h))))
+          : h(A.Focusable, { className: 'xh-opts xm-list', 'flow-children': 'column' },
+            h(A.Focusable, { className: 'xh-opt sel', noFocusRing: true, onActivate: () => {} }, h('span', null, 'No soundtracks in your library')))),
+      h('div', { className: 'xh-right xm-right' },
+        cur ? h(MusicImg, { className: 'xm-cover', imgs: cur.imgs }) : null,
+        h('div', { className: 'xh-title' }, cur ? cur.name : 'Music'),
+        h('div', { className: 'xh-desc' }, cur ? 'Soundtrack. Press A to open it in your library.' : 'Soundtracks you get on Steam show up here.')));
+  }

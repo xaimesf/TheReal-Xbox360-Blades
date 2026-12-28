@@ -1,0 +1,426 @@
+  // Animaciones de entrar a una pantalla interna y volver (anim3, subEnter, subSwap).
+  let loadingTimer = 0;
+  let l2Anims = [], l2Timers = [], l2Gen = 0;
+  function stop2() {
+    l2Gen++;
+    l2Timers.forEach(clearTimeout); l2Timers = [];
+    l2Anims.forEach(x => { try { x.cancel(); } catch (err) { anotar('stop2', err); } }); l2Anims = [];
+    root?.removeAttribute('data-x360-under');
+    root?.removeAttribute('data-x360-l2run');
+  }
+  function anim2(entering) {
+    stop2();
+    const i = active;
+    const a = ANIM && i >= 1 && i <= 4 ? ANIM['1888']?.[i + (entering ? 'Open' : 'Close')] : null;
+    if (!a || !nav) { root.removeAttribute('data-x360-l2'); return null; }
+    const len = a.len, T = len * FR;
+    const buttons = [...nav.querySelectorAll(':scope > button')];
+    const run = (el, kfs, o) => { const x = el.animate(kfs, Object.assign({ duration: T, fill: 'both' }, o)); l2Anims.push(x); return x; };
+    const gen = ++l2Gen, pend = [];
+    const at = (f, fn) => pend.push([f, fn]); // se programan cuando arrancan las animaciones (abajo, animStart)
+    // esconder/mostrar con opacidad (placa de video, no se atrasa con Steam ocupado); visible todo el recorrido porque
+    // blades.css (data-x360-l2) ya las esconde desde el principio
+    const show = (el, r, o) => {
+      if (!r?.some(x => x.v.Show != null)) return;
+      run(el, animFrames(r, len, v => ({ opacity: v.Show === 0 ? 0 : 1 }), true), o);
+      run(el, [{ visibility: 'visible' }, { visibility: 'visible' }], o);
+    };
+    // medidas del 1er nivel: el lugar de cada blade es su transform (translateX); translate puede estar en transición
+    root.removeAttribute('data-x360-l2');
+    const tx = el => { try { return new DOMMatrixReadOnly(getComputedStyle(el).transform).m41; } catch { return 0; } };
+    const W = nav.clientWidth, u = nav.clientHeight / 770;
+    const wingPx = tx(buttons[0]), stepPx = tx(buttons[1]) - wingPx;
+    // derecha: x de la escena -> x del tema, por tramos: los lugares de games/media/system (804,6 / 855,1 / 905,1) son
+    // los suyos en el tema, y 959,3 (donde quedan escondidas) es debajo del ala derecha
+    let wingR = 0; try { wingR = parseFloat(getComputedStyle(nav, '::after').width) || 0; } catch (err) { anotar('anim2', err); }
+    // El ala derecha tiene su propio ancho. Restar los 92u de su dibujo para obtener el margen.
+    const marginR = wingR ? wingR - 92 * u : wingPx;
+    const restR = j => W - marginR - (BLADES.length - 1 - j) * stepPx - 161 * u;
+    const PTS = [[804.585, restR(2)], [855.085, restR(3)], [905.085, restR(4)], [959.335, W - wingR + 10 * u]];
+    const mapR = x => {
+      let k = 0; while (k < PTS.length - 2 && x > PTS[k + 1][0]) k++;
+      const [a0, b0] = PTS[k], [a1, b1] = PTS[k + 1];
+      return b0 + (x - a0) * (b1 - b0) / (a1 - a0);
+    };
+    // recorrido de un elemento entre su lugar del 1er nivel y el del 2do (D px en el tema); x = posición en la escena
+    const along = (r, D) => {
+      const xs = r.map(x => x.v.Position[0]);
+      const rest = entering ? xs[0] : xs[xs.length - 1], far = entering ? xs[xs.length - 1] : xs[0];
+      return v => far === rest ? 0 : D * (v.Position[0] - rest) / (far - rest);
+    };
+    if (entering) root.setAttribute('data-x360-l2', '');
+    root.setAttribute('data-x360-l2run', '');
+    // blade abierta y su brillo: hasta el lugar de home
+    const D = -(i - 1) * stepPx;
+    const top = animRows(a, 'blade_top_back');
+    if (top) {
+      const f = along(top, D);
+      for (const el of [buttons[i], jewel]) run(el, animFrames(top, len, v => ({ translate: `${f(v)}px 0px` })));
+    }
+    // las de la izquierda: hasta el lugar de home y se esconden; sus nombres se apagan
+    let leftHide = null;
+    for (let j = 1; j < i; j++) {
+      const r = animRows(a, `blade_${j}_grey_left`) || animRows(a, `blade_${j}_grey_Left`);
+      if (!r) continue;
+      if (j === 1) leftHide = r;
+      const f = along(r, -(j - 1) * stepPx);
+      run(buttons[j], animFrames(r, len, v => ({ translate: `${f(v)}px 0px` })));
+      show(buttons[j], r);
+      const t = animRows(a, `blade_${j}_txt`);
+      if (t) run(buttons[j].querySelector('span'), animFrames(t, len, v => ({ opacity: v.Show === 0 ? 0 : v.Opacity ?? 1 })));
+    }
+    // marketplace (no está en la 1888) va con la primera de la izquierda; con home abierta, se esconde al final
+    // se queda en su lugar mientras corre (blades.css data-x360-l2 la pone debajo de home desde el principio: saltaba encima
+    // de home y los dos nombres se pisaban); con home abierta (no hay de la izquierda) se esconde con la primera de la
+    // derecha y su nombre se apaga a la vez
+    if (i > 0) {
+      const r = leftHide || animRows(a, `blade_${i}_grey_rt`) || [{ f: 0, e: 1, v: { Show: entering ? 1 : 0 } }, { f: len, e: 1, v: { Show: entering ? 0 : 1 } }];
+      run(buttons[0], [{ translate: '0px 0px' }, { translate: '0px 0px' }]);
+      show(buttons[0], r);
+      if (!leftHide) { const sp = buttons[0].querySelector('span'); if (sp) run(sp, animFrames(r, len, v => ({ opacity: v.Show === 0 ? 0 : 1 }), true)); }
+    }
+    // las de la derecha: se juntan y se van debajo del ala
+    for (let j = i + 1; j < buttons.length; j++) {
+      const r = animRows(a, `blade_${j - 1}_grey_rt`);
+      if (!r) continue;
+      run(buttons[j], animFrames(r, len, v => ({ translate: `${mapR(v.Position[0]) - restR(j)}px 0px` })));
+      show(buttons[j], r);
+    }
+    // el ala derecha de adelante (wing_rt_front) tapa a las blades mientras se van / hasta que vuelven
+    const front = animRows(a, 'wing_rt_front');
+    if (front) front.forEach(x => { if (x.v.Show != null) at(x.f, () => root?.toggleAttribute('data-x360-under', !!x.v.Show)); });
+    // bandas: la punta de la izquierda va con la blade abierta, la de la derecha se estira por debajo del ala
+    const band = animRows(a, 'white_shine_panel'), bands = nav.querySelector(':scope > .x360-bands');
+    if (band && bands) {
+      const R = v => v.Position[0] + v.Width * (v.Scale?.[0] ?? 1);
+      const Rs = band.map(x => R(x.v)), Rrest = entering ? Rs[0] : Rs[Rs.length - 1], Rfar = entering ? Rs[Rs.length - 1] : Rs[0];
+      root.style.setProperty('--x360-l2-ext', Math.max(0, mapR(Rfar) - mapR(Rrest)) + 'px');
+      // las mitades de viaje (blades.css, data-x360-l2run) con transform: la izquierda va con la blade abierta, la derecha
+      // se estira por debajo del ala
+      // (la punta de la izquierda con el mismo recorrido que la blade abierta: va pegada a ella)
+      const lr = top || band, f = along(lr, D);
+      for (const p of bands.querySelectorAll('.bt-tl, .bt-bl')) run(p, animFrames(lr, len, v => ({ transform: `translateX(${f(v)}px)` })));
+      for (const p of bands.querySelectorAll('.bt-tr, .bt-br')) run(p, animFrames(band, len, v => ({ transform: `translateX(${Math.max(0, mapR(R(v)) - mapR(Rrest))}px)` })));
+    }
+    // fondo
+    const bg = animRows(a, 'Background'), back = nav.querySelector(':scope > .x360-blade-background');
+    if (bg && back && !fondoHiloOn) run(back, animFrames(bg, len, v => ({ '--x360-ring-scale': String(v.Scale?.[0] ?? 1) })));
+    at(len, () => { stop2(); });
+    const ready = animStart(l2Anims);
+    ready.then(lag => { if (gen !== l2Gen) return; for (const [f, fn] of pend) l2Timers.push(setTimeout(() => { if (gen === l2Gen) { try { fn(); } catch (err) { anotar('anim2', err); } } }, Math.max(0, f * FR - lag))); });
+    try { animSounds(a, /^_2ndLevel_Sounds$/, ready); } catch (err) { anotar('anim2', err); }
+    return animIn(a);
+  }
+  let fullNext = false;
+  const FULL_PATH = p => GAMELIB.test(p) || p === ACH_PATH || p === PLAYED_PATH;
+  function anim3(entering) {
+    stop2();
+    const i = active;
+    const a = ANIM && i >= 1 && i <= 4 ? ANIM['1888']?.[i + (entering ? 'OpenFull' : 'CloseFull')] : null;
+    root.toggleAttribute('data-x360-full', entering);
+    if (!a || !nav) return null;
+    const len = a.len, T = len * FR, W = nav.clientWidth;
+    const buttons = [...nav.querySelectorAll(':scope > button')];
+    const run = (el, kfs, o) => { const x = el.animate(kfs, Object.assign({ duration: T, fill: 'both' }, o)); l2Anims.push(x); return x; };
+    const gen = ++l2Gen, pend = [];
+    const at = (f, fn) => pend.push([f, fn]); // se programan cuando arrancan las animaciones (abajo, animStart)
+    // recorrido entre el lugar del 1er piso (0) y fuera de la pantalla (D px), con los tiempos y la curva de la escena
+    const along = (r, D) => {
+      const xs = r.map(x => x.v.Position[0]);
+      const rest = entering ? xs[0] : xs[xs.length - 1], far = entering ? xs[xs.length - 1] : xs[0];
+      return v => far === rest ? 0 : D * (v.Position[0] - rest) / (far - rest);
+    };
+    // visible todo el viaje; al entrar se esconde en el último cuadro (Show = 0 de la escena)
+    // (con opacidad, en la placa de video; visibility queda visible todo el recorrido: data-x360-full las esconde)
+    // (en dos animaciones: si visibility va junto con la opacidad, todo vuelve a depender de Steam)
+    const vis = (el, f, o, opacity = 1) => {
+      if (entering) { const k = Math.min(1, f / len); run(el, [{ offset: 0, opacity }, { offset: k, opacity }, { offset: k, opacity: 0 }, { offset: 1, opacity: 0 }], o); }
+      run(el, [{ visibility: 'visible' }, { visibility: 'visible' }], o);
+    };
+    root.setAttribute('data-x360-l2run', '');
+    const L = [], Rt = [];
+    buttons.forEach((b, j) => (j <= i ? L : Rt).push(b));
+    // lugar del 1er piso: sin el translate de blades.css (con data-x360-detail ya puesto están corridas 30vw afuera)
+    const rect = el => { const r = el.getBoundingClientRect(); let t = 0; try { t = parseFloat(getComputedStyle(el).translate) || 0; } catch (err) { anotar('anim3', err); } return { left: r.left - t, right: r.right - t }; };
+    const leftEdge = Math.max(...L.map(b => rect(b).right), rect(jewel).right) + 20;
+    const rightEdge = Math.min(W, ...Rt.map(b => rect(b).left));
+    let wingRw = 0; try { wingRw = parseFloat(getComputedStyle(nav, '::after').width) || 0; } catch (err) { anotar('anim3', err); }
+    const left = animRows(a, 'wing_left') || animRows(a, 'blade_top_back');
+    const right = animRows(a, 'wing_rt_front');
+    const bands = nav.querySelector(':scope > .x360-bands');
+    const br = bands?.getBoundingClientRect();
+    const leftDx = -Math.max(leftEdge, (br?.left || 0) + 40);
+    const rightDx = Math.max(W - rightEdge + 20, wingRw + 20, W - (br?.right ?? W) + 40);
+    if (left) {
+      const f = along(left, leftDx), endF = left[left.length - 1].f;
+      for (const el of [...L, jewel]) { run(el, animFrames(left, len, v => ({ translate: `${f(v)}px 0px` }))); vis(el, endF); }
+      run(nav, animFrames(left, len, v => ({ translate: `${f(v)}px 0px` })), { pseudoElement: '::before' });
+      vis(nav, endF, { pseudoElement: '::before' });
+    }
+
+    if (right) {
+      const f = along(right, rightDx), endF = right[right.length - 1].f;
+      for (const el of Rt) { run(el, animFrames(right, len, v => ({ translate: `${f(v)}px 0px` }))); vis(el, endF); }
+      const wingFrames = animFrames(right, len, v => ({ translate: f(v) + 'px 0px' }));
+      const wingShadow = i === 4 && nav.querySelector(':scope > .x360-haze');
+      for (const el of wingShadow ? [nav, wingShadow] : [nav]) {
+        run(el, wingFrames, { pseudoElement: '::after' });
+        vis(el, endF, { pseudoElement: '::after' }, el === wingShadow ? .76 : 1);
+      }
+    }
+    // Las puntas y los blades recorren la misma curva y la misma distancia.
+    // Si Steam tarda en montar la página, la escena termina igual.
+    const shine = animRows(a, 'white_shine_panel');
+    const haze = nav.querySelector(':scope > .x360-haze');
+    function moveEnds(rows, distance, selector, luz) {
+      if (!rows || !bands) return;
+      const dx = along(rows, distance);
+      const frames = animFrames(rows, len, v => ({transform:'translateX(' + dx(v) + 'px)'}));
+      for (const p of bands.querySelectorAll(selector)) run(p, frames);
+      // el apagado de la luz del panel contra las blades va pegado a las puntas (blades.css, --luz-dl / --luz-dr)
+      // solo al volver: al entrar se completa de una, si no queda atrasada mientras Steam arma la pantalla
+      if (haze && !entering) run(haze, animFrames(rows, len, v => ({ [luz]: Math.abs(dx(v)) + 'px' })), { pseudoElement: '::before' });
+    }
+    moveEnds(left || shine, leftDx, '.bt-tl, .bt-bl', '--luz-dl');
+    moveEnds(right || shine, rightDx, '.bt-tr, .bt-br', '--luz-dr');
+    // fondo: de 1 (1er piso) a 1,5, con los tiempos de Background (1,25 -> 1,5 en la escena). Con el hilo aparte lo hace
+    // startSwirl (follow) apenas cambia data-x360-full; esto es la reserva
+    const bg = animRows(a, 'Background'), back = nav.querySelector(':scope > .x360-blade-background');
+    if (bg && back && !fondoHiloOn) {
+      const s = bg.map(x => x.v.Scale?.[0] ?? 1), lo = Math.min(...s), hi = Math.max(...s);
+
+      run(back, animFrames(bg, len, v => ({ '--x360-ring-scale': String(hi === lo ? 1 : 1 + 0.5 * ((v.Scale?.[0] ?? 1) - lo) / (hi - lo)) })));
+    }
+    at(len, () => { stop2(); });
+    const ready = animStart(l2Anims);
+    ready.then(lag => { if (gen !== l2Gen) return; for (const [f, fn] of pend) l2Timers.push(setTimeout(() => { if (gen === l2Gen) { try { fn(); } catch (err) { anotar('anim3', err); } } }, Math.max(0, f * FR - lag))); });
+    try { animSounds(a, /^_3rdLevel_Sounds$/, ready); } catch (err) { anotar('anim3', err); }
+    return animIn(a);
+  }
+  // juego abierto desde una pantalla interna (3er nivel) y vuelta: las blades que quedaban se van como antes (blades.css,
+  // data-x360-detail) y suenan 3rdLevelOpen / 3rdLevelClose (_3rdLevel_Sounds de NOpenFull / NCloseFull de la 1888)
+  function level3(open) {
+    stop2();
+    root.toggleAttribute('data-x360-l2', !open);
+    root.toggleAttribute('data-x360-l3', open);
+    // el sonido lo cambia el filtro de hookAudio (reemplaza el de Steam al entrar/salir del juego)
+  }
+  let bandFlyEnd = null;
+  function bandFly() {
+    const travel = nav?.querySelector('.x360-band-travel i');
+    if (!travel || root.hasAttribute('data-x360-swap')) return;
+    if (bandFlyEnd) bandFlyEnd();
+    root.setAttribute('data-x360-bandfly', '');
+    let t = 0;
+    const end = () => { clearTimeout(t); travel.removeEventListener('transitionend', onEnd); if (bandFlyEnd === end) bandFlyEnd = null; root?.removeAttribute('data-x360-bandfly'); };
+    const onEnd = e => { if (e.target === travel && e.propertyName === 'translate') end(); };
+    travel.addEventListener('transitionend', onEnd);
+    // por si la transición no corre (ya estaban en su lugar) o Steam la atrasa mucho
+    t = setTimeout(end, 1500);
+    bandFlyEnd = end;
+  }
+  let subEnterUntil = 0, subEnterFrom = '';
+  let communityOpening = false, friendCover = null;
+  function updateSheet(sheet) {
+    setTxt(sheet.querySelector('.xf-clock'), clockText());
+    setTxt(sheet.querySelector('.xf-tag'), sheet.ownerDocument.querySelector('.x360-card-name')?.textContent || '');
+  }
+  function makeFriendSheet(doc) {
+    const sheet = doc.createElement('div');
+    sheet.className = 'xf-sheet';
+    sheet.innerHTML = '<span class="xf-clock"></span><i class="xf-rail"><span class="xf-tag"></span></i>';
+    updateSheet(sheet);
+    return sheet;
+  }
+  // Xbox 360 Fall Update Walkthrough, 4:43.94–4:44.19. Entra la Guía entera
+  // por encima del dashboard. Cambiar de ruta cuando el panel ya lo tapa.
+  function slideFriends(fn,full) {
+    if (friendCover) return;
+    const from = currentPath(), cover = friendCover = document.createElement('div');
+    cover.className = 'xf-cover';
+    cover.setAttribute('aria-hidden','true');
+    const sheet = makeFriendSheet(document);
+    cover.append(sheet); root.append(cover);
+    const clear = () => {
+      cover.remove();
+      if (friendCover === cover) friendCover = null;
+    };
+    const anim = sheet.animate([{transform:'translateX(-100%)'},{transform:'translateX(0)'}],
+      {duration:250,easing:'cubic-bezier(.17,.62,.38,1)',fill:'both'});
+    anim.finished.then(() => {
+      if (!root || currentPath() !== from || root.hasAttribute('data-x360-off')) { clear(); return; }
+      subEnter(fn,full,true,true);
+      const start = performance.now();
+      const reveal = () => {
+        if (!root || !cover.isConnected || (nav?.querySelector('.xf-sheet') && !root.hasAttribute('data-x360-swap')) ||
+            performance.now() - start > 1700 || (currentPath() !== from && currentPath() !== FRIENDS_PATH)) clear();
+        else requestAnimationFrame(reveal);
+      };
+      requestAnimationFrame(reveal);
+    }, clear);
+  }
+  // Fall Update Walkthrough 5:34.95–5:35.58. El contenido se apaga
+  // primero. El reloj y el canto quedan quietos hasta el corte a Home.
+  let closingCommunity = null;
+  // copia quieta de los botones de la barra de abajo, cada pieza con su estilo ya calculado (no depende de #Footer ni de la pantalla)
+  const PIE_ESTILO = ['display', 'position', 'left', 'top', 'right', 'bottom', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'margin', 'padding',
+    'flex-direction', 'align-items', 'justify-content', 'flex', 'gap', 'order', 'font', 'letter-spacing', 'color', 'text-shadow', 'text-transform', 'text-align',
+    'white-space', 'overflow', 'opacity', 'filter', 'transform', 'translate', 'scale', 'background', 'border', 'border-radius', 'box-shadow', 'object-fit', 'visibility'];
+  function copiaPie() {
+    const footer = root.querySelector('#Footer'), out = [];
+    const copiar = (de, a) => {
+      const cs = getComputedStyle(de);
+      a.removeAttribute('id'); a.removeAttribute('class');
+      a.style.cssText = PIE_ESTILO.map(p => p + ':' + cs.getPropertyValue(p) + ' !important').join(';') + ';animation:none !important;transition:none !important';
+      for (let i = 0; i < de.children.length; i++) copiar(de.children[i], a.children[i]);
+    };
+    for (const l of footer?.querySelectorAll(S('.ActionButtonLegend') + ', .x360-hint') || []) {
+      const r = l.getBoundingClientRect();
+      if (!r.width || l.hasAttribute('data-x360-mute') || !l.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const c = l.cloneNode(true);
+      copiar(l, c);
+      for (const [p, v] of [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['right', 'auto'], ['bottom', 'auto'],
+        ['width', r.width + 'px'], ['height', r.height + 'px'], ['margin', '0'], ['translate', 'none'], ['box-sizing', 'border-box']]) c.style.setProperty(p, v, 'important');
+      out.push(c);
+    }
+    return out;
+  }
+  function closeCommunity() {
+    if (closingCommunity || !root || root.hasAttribute('data-x360-off')) return;
+    const cover = closingCommunity = document.createElement('div');
+    cover.className = 'xf-cover xf-return';
+    cover.setAttribute('aria-hidden','true');
+    cover.append(makeFriendSheet(document));
+    try { cover.append(...copiaPie()); } catch (err) { anotar('closeCommunity', err); }
+    root.append(cover);
+    const start = performance.now();
+    function finish() {
+      if (cover !== closingCommunity) return;
+      const elapsed = performance.now() - start;
+      if (cover.isConnected && currentPath() === HOME_HUB && !root?.hasAttribute('data-x360-off') &&
+          (elapsed < 580 || (elapsed < 1500 && (root?.hasAttribute('data-x360-swap') || !root?.querySelector('#Main .x360-hub[data-hub="home"]'))))) {
+        requestAnimationFrame(finish);
+        return;
+      }
+      cover.remove();
+      closingCommunity = null;
+    }
+    requestAnimationFrame(finish);
+  }
+  function subEnter(fn, full, community = false, covered = false) {
+    if (community && !covered && root && !root.hasAttribute('data-x360-off') && !root.hasAttribute('data-x360-detail')) {
+      slideFriends(fn,full); return;
+    }
+    const run = () => { try { fn(); } catch (err) { anotar('subEnter', err); } };
+    if (!root || root.hasAttribute('data-x360-detail') || root.hasAttribute('data-x360-off')) { run(); return; }
+    // Preparar el fondo y el espacio de Community. Las bandas conservan el color de origen hasta swapin.
+    communityOpening = community;
+    root.toggleAttribute('data-x360-community', community);
+    subEnterUntil = performance.now() + 900;
+    subEnterFrom = currentPath();
+    fullNext = !!full;
+    root.setAttribute('data-x360-detail', '');
+    subSwap();
+    // Dejar que el compositor reciba el primer cuadro antes de montar la página de Steam.
+    if (!root.hasAttribute('data-x360-l2run')) { run(); return; }
+    const from = subEnterFrom;
+    let done = false;
+    const launch = () => {
+      if (done) return;
+      done = true;
+      if (currentPath() === from && root?.hasAttribute('data-x360-detail')) run();
+    };
+    requestAnimationFrame(() => requestAnimationFrame(launch));
+    setTimeout(launch, 70);
+  }
+  function subSwap() {
+    if (!root) return;
+    animBusyUntil = performance.now() + 800;
+
+    root.removeAttribute('data-x360-swapin');
+    // home/games/media/system: el 2do nivel de la 1888 (anim2); su TabN dice cuándo aparece la pantalla nueva
+    let l2In = null;
+    const entering = root.hasAttribute('data-x360-detail');
+    const full = fullNext || (active >= 1 && active <= 4); fullNext = false;
+    if (!entering && closingCommunity && currentPath() === HOME_HUB) {
+      stop2();
+      for (const attr of ['data-x360-full','data-x360-l2','data-x360-l3']) root.removeAttribute(attr);
+      l2In = {at:0,dur:1};
+    } else if (entering && friendCover) {
+      stop2();
+      root.setAttribute('data-x360-full','');
+      l2In = {at:16,dur:95};
+    } else if (entering ? full && !root.hasAttribute('data-x360-full') : root.hasAttribute('data-x360-full')) {
+      root.removeAttribute('data-x360-l2'); root.removeAttribute('data-x360-l3');
+      try { l2In = anim3(entering); } catch { root.toggleAttribute('data-x360-full', entering); }
+    } else if (entering ? !root.hasAttribute('data-x360-l2') && !root.hasAttribute('data-x360-l3') && !root.hasAttribute('data-x360-full') : root.hasAttribute('data-x360-l2') || root.hasAttribute('data-x360-l3')) {
+      root.removeAttribute('data-x360-l3');
+      try { l2In = anim2(entering); } catch (err) { anotar('subSwap', err); }
+    }
+    if (l2In) { root.style.setProperty('--x360-in2-ms', Math.round(l2In.dur) + 'ms'); root.setAttribute('data-x360-in2', ''); }
+    else root.removeAttribute('data-x360-in2');
+    // Marketplace (6717, sin cambios en el movimiento): sus sonidos de 1Open / 1Close
+    if (active === 0 && ANIM) { const a = ANIM['6717']?.[entering ? '1Open' : '1Close']; if (a) { try { animSounds(a, /^_2ndLevel_Sounds$/); } catch (err) { anotar('subSwap', err); } } }
+    // El contenido puede esperar a Steam después de stop2(). Sólo la ruta
+    // sin escena usa el desplazamiento CSS de las bandas durante esa espera.
+    const scene = root.hasAttribute('data-x360-l2run') || root.hasAttribute('data-x360-full');
+    root.setAttribute('data-x360-swap', scene ? 'scene' : 'css');
+    root.removeAttribute('data-x360-hold'); // (hookHistory) ahora lo esconde data-x360-swap
+    root.setAttribute('data-x360-foot-hide', '');
+    // el repaso de la barra (arrangeFooter) la vuelve a mostrar recién cuando aparece el contenido
+    footFadeStart = performance.now() + FLY_MS - SLIDE_MS - 50;
+    footSig = ''; footSigSince = 0;
+    clearTimeout(footFadeTimer);
+    footFadeTimer = setTimeout(endFootFade, 2200);
+    clearTimeout(swapTimer);
+    // la pantalla nueva aparece cuando las blades llegaron Y ya está armada (a veces Steam tarda más que el viaje); la
+    // barra de abajo espera además a que Steam ponga sus botones y el tema los acomode (si no, se veían los del menú
+    // anterior en el lugar viejo y después saltaban)
+    const t0 = performance.now();
+    const ready = () => {
+      const p = currentPath();
+      if (communityOpening && p === subEnterFrom) return false;
+      if (HUB_PATHS.includes(p)) return !!document.querySelector('#Main .x360-hub[data-hub="' + p.split('/').pop() + '"]');
+      if (p === PLAYED_PATH) return !!document.querySelector('#Main .x360-played');
+      if (p === ACH_PATH) return !!document.querySelector('#Main .x360-ach');
+      if (p === MUSIC_PATH) return !!document.querySelector('#Main .x360-music');
+      if (p === FRIENDS_PATH) return !!document.querySelector('#Main .x360-friends');
+      if (p === '/media/grid') {
+        scheduleMediaGrid();
+        const manager = root.querySelector(S('#Main .ClipManager'));
+        if (manager?.querySelector(S('.SingleLineExplainerBox, .OpenedItemContainer'))) return true;
+        return !!(mediaGrid360?.list.isConnected && !mediaGrid360.list.hasAttribute('data-xp-wait'));
+      }
+      if (p === MARKET_HUB) return !!document.querySelector('#Main .x360-market');
+      if (/^\/(steamweb|store|browser)/.test(p)) return !!document.querySelector(S('#Main .BrowserContainer'));
+      if (/^\/media(\/|$)/.test(p)) return !!document.querySelector(S('#Main .GamepadPage'));
+      if (GAMELIB.test(p)) return !!document.querySelector(S('#Main .GamepadLibrary .TabContents .ContentWrapper'));
+      return true;
+    };
+    const finish = () => {
+      if (!root) return;
+      // TabN puede llegar antes que el metal. No soltar las mitades móviles de
+      // Marketplace ni mostrar Home mientras aún se mueve al volver de Friends.
+      if (performance.now() - t0 < 750) {
+        const returningHome = !entering && active === 1 && root.hasAttribute('data-x360-l2run');
+        const movingMarket = active === 0 && nav?.querySelector('.bt-tl')?.getAnimations()
+          .some(a => a.transitionProperty === 'translate' && (a.pending || a.playState === 'running'));
+        if (returningHome || movingMarket) { swapTimer = setTimeout(finish, 16); return; }
+      }
+      if (!ready() && performance.now() - t0 < 4000) { setLoading(true); swapTimer = setTimeout(finish, 50); return; }
+      setLoading(false);
+      root.removeAttribute('data-x360-swap');
+      root.setAttribute('data-x360-swapin', '');
+      try { arrangeFooter(); } catch (err) { anotar('subSwap', err); }
+      // el repaso de la barra la muestra cuando sus botones no cambian por 60ms, y no antes de 120ms desde acá
+      footFadeStart = performance.now() - SLIDE_MS - 50 + 120;
+      footSig = ''; footSigSince = 0;
+      swapTimer = setTimeout(() => root?.removeAttribute('data-x360-swapin'), 160);
+    };
+    // al entrar las blades tardan .1s quietas + .25s saliendo (blades.css); al volver entran en .3s: la pantalla nueva aparece
+    // apenas llegan (antes se esperaba lo mismo en los dos sentidos y al volver quedaba un hueco vacío)
+    // 360 (video): al entrar, blades quietas .1s + .2s saliendo; al volver entran en .18s (blades.css, final)
+    // 360 (dashmain.xur, cuadros a 60/s): al entrar (Open) la pantalla nueva aparece en el cuadro 16 = 267ms; al volver
+    // (Close) en el cuadro 17 = 283ms (antes 330 / 190, medido del video). Las blades tardan 383ms en los dos (blades.css).
+    swapTimer = setTimeout(finish, l2In ? l2In.at : root.hasAttribute('data-x360-detail') ? 267 : 283);
+  }

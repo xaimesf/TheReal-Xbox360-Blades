@@ -1,0 +1,139 @@
+  function hookBack() {
+    const inst = instance(), h = inst?.m_history;
+    if (!h || h.__x360Back || typeof h.goBack !== 'function') return;
+    const orig = h.goBack, W = window.opener || window;
+    h.goBack = function (...a) {
+      // pantalla abierta desde las opciones de un juego: B vuelve al juego
+      try { if (juegoRegreso()) return orig.apply(this, a); } catch (err) { anotar('hookBack', err); }
+      try {
+        const p = h.location?.pathname || '';
+        if (root && !root.hasAttribute('data-x360-off') && (BLADES.some(b => b.path === p) || /^\/settings/.test(p))) {
+          try { W.dispatchEvent(new W.PopStateEvent('popstate', { state: W.history.state })); } catch (err) { anotar('hookBack', err); }
+          return;
+        }
+      } catch (err) { anotar('hookBack', err); }
+      return orig.apply(this, a);
+    };
+    h.__x360Back = true;
+  }
+  let aroDe = null;
+  function aroForma(g) {
+    const pag = g?.closest(S('#Main .AppDetailsRoot'));
+    let aro = null;
+    if (pag) for (let a = g.parentElement; a && !aro; a = a.parentElement) aro = [...a.children].find(x => x.matches(S('.FocusRingRoot')));
+    if (aroDe && aroDe !== aro) aroDe.style.removeProperty('--x360-aro');
+    aroDe = aro;
+    if (!aro) return;
+    const r = g.getBoundingClientRect();
+    let radio = 0, mejor = 7;
+    // el recuadro que se ve: lo elegido, algo de adentro del mismo tamaño o el marco que lo envuelve
+    for (const e of [g, ...[...g.querySelectorAll('*')].slice(0, 12), g.parentElement, g.parentElement?.parentElement]) {
+      if (!e) continue;
+      const b = e.getBoundingClientRect(), dif = Math.max(Math.abs(b.left - r.left), Math.abs(b.right - r.right), Math.abs(b.top - r.top), Math.abs(b.bottom - r.bottom));
+      if (dif >= mejor) continue;
+      const c = getComputedStyle(e), nada = v => v === 'transparent' || /, 0\)$/.test(v);
+      const imagen = e.tagName === 'IMG' || c.borderImageSource !== 'none';
+      if (!imagen && nada(c.backgroundColor) && c.backgroundImage === 'none' && (!parseFloat(c.borderTopWidth) || nada(c.borderTopColor))) continue;
+      mejor = dif;
+      radio = c.borderImageSource !== 'none' ? 0 : Math.max(0, (parseFloat(c.borderTopLeftRadius) || 0) - (e.contains(g) ? dif : 0));
+    }
+    const v = radio.toFixed(1) + 'px';
+    if (aro.style.getPropertyValue('--x360-aro') !== v) aro.style.setProperty('--x360-aro', v);
+  }
+  function focoMarcas(doc) {
+    if (doc.__x360foco) return;
+    doc.__x360foco = true;
+    const FIN = [S('.Field'), S('.User'), S('.DialogButton')].join(', '), FON = S('.Field') + ':is(.gpfocus, .gpfocuswithin)';
+    let marcados = new Map(), pend = false;
+    const upd = () => {
+      pend = false;
+      let gs = [...doc.querySelectorAll('.gpfocus')];
+      if (!gs.length && doc.activeElement && doc.activeElement !== doc.body) gs = [doc.activeElement];
+      const nuevo = new Map(); // elemento → { fin, fon }
+      const marca = (el, k, v) => { const m = nuevo.get(el) || {}; m[k] = v; nuevo.set(el, m); };
+      let ring = [];
+      for (const g of gs) {
+        const f = g.closest(FON);
+        if (f) marca(f, 'fon', '');
+        const kind = g.matches(S('.Toggle')) ? 'toggle' : g.matches(S('.SettingsDialogButton')) ? 'btn' : '';
+        for (let a = g.parentElement?.closest(FIN); a; a = a.parentElement?.closest(FIN)) marca(a, 'fin', kind);
+        if (doc === document) {
+          if (g.matches(S(':is(.DialogButton, .Tab, .MenuButton, .SearchAndTitleContainer, .Toggle, .Collection)')) || g.closest(S('.SearchAndTitleContainer')) || g.closest(S('#Main .GamepadLibrary .CollectionContents .Collection')) || g.closest('[data-x360-mb]')) ring.push('off');
+          if (g.matches(S('#Main .AppDetailsRoot :is(a[role="button"], .ChooseButton, .ControllerSupportRow .Focusable)'))) ring.push('off');
+          if (g.closest(S('#Main .PagedSettingsDialog'))) ring.push('set');
+          if (g.matches(S('#Main .PagedSettingsDialog [role="radio"]'))) ring.push('off');
+          if (g.matches(S('#Main .FamilyMemberRow'))) ring.push('fam');
+        }
+      }
+      for (const [el, m] of marcados) if (!nuevo.has(el)) { el.removeAttribute('data-x360-fin'); el.removeAttribute('data-x360-fon'); }
+      for (const [el, m] of nuevo) {
+        for (const k of ['fin', 'fon']) {
+          const a = 'data-x360-' + k;
+          if (k in m) { if (el.getAttribute(a) !== m[k]) el.setAttribute(a, m[k]); }
+          else if (el.hasAttribute(a)) el.removeAttribute(a);
+        }
+      }
+      marcados = nuevo;
+      if (doc === document) aroForma(gs.find(g => g.closest('#Main')));
+      if (doc === document && root) {
+        const v = [...new Set(ring)].join(' ');
+        if ((root.getAttribute('data-x360-ring') || '') !== v) { if (v) root.setAttribute('data-x360-ring', v); else root.removeAttribute('data-x360-ring'); }
+      }
+    };
+    // la navegación de Steam pone 'gpfocus' y después mueve el foco del DOM: se mira en el cuadro siguiente, una sola vez
+    const pedir = () => { if (pend) return; pend = true; doc.defaultView.requestAnimationFrame(() => { try { upd(); } catch { pend = false; } }); };
+    doc.addEventListener('focusin', pedir, true);
+    doc.addEventListener('focusout', pedir, true);
+    // por si 'gpfocus' cambia sin que cambie el foco del DOM: cada tanto (barato: unas pocas piezas)
+    doc.defaultView.setInterval(pedir, 500);
+    pedir();
+  }
+  function styleQuickGuide() {
+    qgHookMenu();
+    try { hookBack(); } catch (err) { anotar('styleQuickGuide', err); }
+    try { qgWatch(); } catch (err) { anotar('styleQuickGuide', err); }    for (const doc of allDocs()) {
+      try { focoMarcas(doc); } catch (err) { anotar('styleQuickGuide', err); }
+      let qam = null;
+      // solo el id: Millennium no traduce ".QuickAccessMenu" pegado al id en los .js (actualización de Steam 2026-12-16)
+      try { qam = doc.querySelector('#QuickAccess-Menu'); } catch (err) { anotar('styleQuickGuide', err); }
+      if (!qam || !visible(qam)) continue;
+      try {
+        qgBounds(doc);
+        // seguro: con la ventanita a la vista y nada nuestro andando, la Guía no puede quedar corrida afuera (la entrada es una
+        // transición CSS que se trababa si la ventanita se ocultaba y volvía en el medio: se veía solo el oscurecido)
+        if (doc.visibilityState === 'visible' && !qam.__qgLeaving && !qam.__qgAnim && performance.now() - (qam.__qgLeftAt || 0) > 1000) {
+          for (const a of qam.getAnimations()) if (a.playState !== 'running') a.cancel();
+          qgClearOut(qam);
+          if (qam.style.transform !== 'none') qam.style.setProperty('transform', 'none');
+          qam.removeAttribute('data-x360-enter');
+        }        if (!qam.hasAttribute('data-x360-qguide')) qgSetup(qam);
+        const panel = qam.querySelector(':scope > .x360-qguide');
+        const u = doc.defaultView.innerHeight / 770 + 'px';
+        if (qam.style.getPropertyValue('--u') !== u) qam.style.setProperty('--u', u);
+        const clock = panel.querySelector('.x360-guide-top b'), now = clockText();
+        if (clock.textContent !== now) clock.textContent = now;
+        guideKeys(panel);
+        const tabs = [...qam.querySelectorAll(S('.Tabs .Tab'))];
+        for (const t of tabs) {
+          const id = qgId(t);
+          qgNoFocus(t, id === '0' ? () => qgDirect : QG_TABS[id] ? () => !qam.__qgIn : null);
+        }
+        const show = tabs.filter(t => QG_TABS[qgId(t)]);
+        const list = panel.querySelector('.x360-guide-list');
+        if (list.children.length !== show.length || [...list.children].some((r, i) => r.__item !== show[i])) {
+          const P = BASE + 'imagenes/360/';
+          list.replaceChildren(...show.map(tab => {
+            const [name, icon] = QG_TABS[qgId(tab)];
+            const row = doc.createElement('div'); row.className = 'x360-guide-row x360-guide-item'; row.__item = tab;
+            const ico = doc.createElement('img'); ico.className = 'x360-guide-ico'; ico.alt = ''; ico.src = P + icon;
+            const text = doc.createElement('span'); text.className = 'x360-guide-label'; text.textContent = name;
+            row.append(ico, text);
+            row.addEventListener('pointermove', e => { if ((e.movementX || e.movementY) && !qam.__qgIn && !tab.classList.contains('gpfocus')) tab.focus(); });
+            row.addEventListener('click', e => { e.stopPropagation(); tab.focus(); qam.__qgIn = true; qgSync(qam); });
+            return row;
+          }));
+        }
+        qgSync(qam);
+      } catch (err) { anotar('styleQuickGuide', err); }
+    }
+  }

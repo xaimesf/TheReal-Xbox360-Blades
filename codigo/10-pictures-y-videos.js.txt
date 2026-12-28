@@ -1,0 +1,304 @@
+  // Pictures y Videos: la grilla y el panel de la izquierda.
+  let mediaTitle = 'pictures'; // título de /media/grid: lo cambia la opción elegida (Pictures o Videos)
+  // (2026-12-19 b) lo que muestra la grilla de Steam (filtro de la ruta: screenshot / clip). Entrando por otro lado (Guía,
+  // Steam al reiniciar, volver atrás) mediaTitle podía quedar viejo: decía "Videos" con fotos y no se armaba la 360
+  function mediaKind() {
+    const path = currentPath() || '';
+    if (path.startsWith('/media/item/clip/')) return 'videos';
+    if (path.startsWith('/media/item/screenshot/')) return 'pictures';
+    try {
+      const t = instance()?.m_history?.location?.state?.filter?.mediaType;
+      if (t === 'clip') return 'videos';
+      if (t) return 'pictures';
+    } catch (err) { anotar('mediaKind', err); }
+    return mediaTitle;
+  }
+  // Pictures y Videos comparten la lista virtual de Steam. Cambiar sólo el ancho por CSS dejaría
+  // cuatro elementos por fila para el mando, el visor y la carga de páginas.
+  let mediaGrid360, picRetry = 0, picUntil = 0, picOk = 0, mediaFrame = 0;
+  // La espera del menú, el reloj y React pueden pedir el mismo cuadro.
+  function scheduleMediaGrid() {
+    if (mediaFrame) return;
+    mediaFrame = requestAnimationFrame(() => {
+      mediaFrame = 0;
+      try { syncMediaGrid(); } catch (err) { anotar('scheduleMediaGrid', err); }
+    });
+  }
+  // El visor reutiliza y vuelve a medir la grilla al salir. Conservar la
+  // selección fuera del componente hasta recuperar las tres columnas.
+  let mediaGridReturn = null;
+  function mediaGridRoute(path) {
+    if (path.startsWith('/media/item/screenshot/') || path.startsWith('/media/item/clip/')) {
+      if (!mediaGridReturn) mediaGridReturn = mediaGrid360?.position();
+      return;
+    }
+    const pos = mediaGridReturn;
+    mediaGridReturn = null;
+    if (!pos || path !== '/media/grid' || pos.kind !== mediaKind()) return;
+    const start = performance.now(), host = root;
+    host.setAttribute('data-xp-restore','');
+    let stable = 0;
+    function restore() {
+      const elapsed = performance.now() - start;
+      if (elapsed < 1600 && currentPath() === '/media/grid' && pos.kind === mediaKind() && host === root && !host.hasAttribute('data-x360-off')) {
+        const list = mediaGrid360?.list;
+        if (elapsed < 180 || mediaGrid360?.kind !== pos.kind || !list?.isConnected || list.hasAttribute('data-xp-wait') ||
+            list.closest(S('.ClipManager'))?.querySelector(S('.OpenedItemContainer')) ||
+            list.querySelector(S('.ScreenshotListItemRow'))?.style.getPropertyValue('--itemsPerRow').trim() !== '3') stable = 0;
+        else if (mediaGrid360.restore(pos)) stable ||= elapsed;
+        else stable = 0;
+        if (!stable || elapsed - stable < 170) { requestAnimationFrame(restore); return; }
+      }
+      host.removeAttribute('data-xp-restore');
+    }
+    requestAnimationFrame(restore);
+  }
+  const videoIcon = 'imagenes/360/ico_96x_Video.png';
+  let emptyVideos;
+  function mediaPanel(video, empty = false) {
+    const panel = document.createElement('div');
+    panel.className = 'xp-panel';
+    panel.innerHTML = '<div class="xp-left"><div class="xp-heading"><img alt="">' + (video ? 'Clips' : 'Screenshots') + '</div>' +
+      '<button type="button" tabindex="-1">' + (video ? 'Play Video' : 'Play Slideshow') + '</button>' +
+      '<img class="xp-big" alt=""><div class="xp-name"></div></div>' +
+      (empty ? '' : '<div class="xp-count"><span></span><div><button type="button" tabindex="-1" aria-label="Previous row">▲</button><button type="button" tabindex="-1" aria-label="Next row">▼</button></div></div>');
+    panel.querySelector('img').src = BASE + (video ? videoIcon : 'imagenes/360/ico_96x_Camera.png');
+    if (empty) {
+      panel.querySelector('button').disabled = true;
+      panel.querySelector('.xp-big').src = BASE + videoIcon;
+    }
+    return panel;
+  }
+  function syncMediaGrid() {
+    const manager = currentPath() === '/media/grid' && root && !root.hasAttribute('data-x360-off')
+      ? root.querySelector(S('#Main .ClipManager')) : null;
+    const kind = manager && mediaKind();
+    const list = manager?.querySelector(S('.ScreenshotList'));
+    if (mediaGrid360 && (mediaGrid360.list !== list || mediaGrid360.kind !== kind)) {
+      mediaGrid360.dispose(); mediaGrid360 = null; picRetry = 0;
+    }
+    // Si no hay clips, conservar el mensaje y el filtro reales sin crear celdas falsas.
+    const empty = kind === 'videos' && !list && manager.querySelector(S('.SingleLineExplainerBox'))
+      ? manager.closest(S('.GamepadPage')) : null;
+    if (emptyVideos && (emptyVideos.parentElement !== empty || !empty)) {
+      emptyVideos.parentElement?.removeAttribute('data-xp-empty');
+      emptyVideos.remove(); emptyVideos = null;
+    }
+    if (empty && !emptyVideos) {
+      emptyVideos = mediaPanel(true, true);
+      empty.setAttribute('data-xp-empty', '');
+      empty.append(emptyVideos);
+    }
+    if (!list || manager.querySelector(S('.OpenedItemContainer'))) return;
+    if (!mediaGrid360 && !list.hasAttribute('data-xp-wait')) list.setAttribute('data-xp-wait', '');
+    const row = list.querySelector(S('.ScreenshotListItemRow'));
+    const cell = list.querySelector(S('.ListItemThumbnailImg'));
+    if (!row) { if (mediaGrid360) { mediaGrid360.dispose(); mediaGrid360 = null; } return; }
+    const pitch = snapPx(innerHeight * 142 / 770);
+    const wrong = row.style.getPropertyValue('--itemsPerRow').trim() !== '3' || Math.abs(parseFloat(row.style.height || '0') - (pitch - 8)) > .01;
+    // (2026-12-18) al armar la 360 la lista se angosta y Steam vuelve a 4 columnas en ese mismo cuadro (medio segundo a la
+    // vista, y después 80 ms): la lista arranca escondida al armarla (blades.css, data-xp-wait) y aparece recién cuando las
+    // 3 columnas siguen puestas 100 ms seguidos
+    if (wrong) { picOk = 0; if (!list.hasAttribute('data-xp-wait')) list.setAttribute('data-xp-wait', ''); }
+    else if (list.hasAttribute('data-xp-wait') && mediaGrid360) {
+      if (!picOk) picOk = performance.now();
+      else if (cell && performance.now() - picOk > 100) list.removeAttribute('data-xp-wait');
+    }
+    if (wrong) {
+      const key = Object.keys(list).find(k => k.startsWith('__reactFiber'));
+      for (let f = list[key]; f; f = f.return) {
+        for (let h = f.memoizedState; h; h = h.next) {
+          const v = h.memoizedState;
+          if (v?.itemsPerRow && v.width && v.height && typeof h.queue?.dispatch === 'function') {
+            h.queue.dispatch({ ...v, itemsPerRow: 3, width: pitch - 8, height: pitch - 8 });
+            // sin esperar al próximo paso del reloj (150 ms): armar la de la 360 apenas Steam redibuje
+            if (picRetry++ < 20) scheduleMediaGrid();
+            return;
+          }
+        }
+        if (f.stateNode === list.closest(S('.GamepadPage'))) break;
+      }
+      return;
+    }
+    // las 3 columnas se piden apenas hay filas (aunque las fotos no hayan cargado); el panel, con la primera foto
+    if (!cell) { if (mediaGrid360) { mediaGrid360.dispose(); mediaGrid360 = null; } return; }
+    if (!mediaGrid360) {
+      list.setAttribute('data-xp-wait', ''); picOk = 0;
+      mediaGrid360 = mountMediaGrid(list, kind); picRetry = 0; picUntil = performance.now() + 1500;
+    }
+    mediaGrid360.sync(pitch);
+    // el primer segundo y medio (y mientras esté escondida) se mira cada cuadro: el reloj de 150 ms espera a que termine
+    // la animación de la blade
+    if (performance.now() < picUntil || list.hasAttribute('data-xp-wait')) scheduleMediaGrid();
+  }
+
+  function mountMediaGrid(list, kind) {
+    const page = list.closest(S('.GamepadPage')), video = kind === 'videos';
+    const panel = mediaPanel(video);
+    const big = panel.querySelector('.xp-big'), label = panel.querySelector('.xp-name'), count = panel.querySelector('span');
+    const [play, up, down] = panel.querySelectorAll('button');
+    page.setAttribute('data-xp', kind);
+    page.append(panel);
+    let selected, index = 0, total = 0, pitch = 0, slide, clock, playing = false;
+    const events = new AbortController(), opts = { capture: true, signal: events.signal };
+    const cards = row => [...row.querySelectorAll(S('.ListItem'))];
+    function choose(el, reveal) {
+      const row = el?.closest(S('.ScreenshotListItemRow'));
+      const src = el?.querySelector(S('.ListItemThumbnailImg'))?.src;
+      if (!el || !row) return;
+      index = (+row.getAttribute('aria-rowindex') - 1) * 3 + cards(row).indexOf(el);
+      if (selected !== el) {
+        selected?.removeAttribute('data-current');
+        selected = el;
+        el.setAttribute('data-current', '');
+      }
+      // Steam puede dejar un div en lugar de la foto mientras genera la miniatura.
+      const preview = src || (video ? BASE + videoIcon : '');
+      if (preview && big.src !== preview) big.src = preview;
+      if (video) big.classList.toggle('xp-missing', !src);
+      if (src && slide && slide.src !== src) slide.src = src;
+      const name = el.querySelector(S('.ListItemTooltipBase .Title'))?.textContent || '';
+      const duration = video && el.querySelector(S('.DurationTextClip'))?.textContent?.trim();
+      setTxt(label, duration ? [name, duration].filter(Boolean).join(' · ') : name);
+      const text = (index + 1) + ' of ' + total;
+      setTxt(count, text);
+      if (reveal && pitch) {
+        const y = Math.floor(index / 3), first = Math.round(list.scrollTop / pitch);
+        const top = Math.max(y - 2, Math.min(y, first)) * pitch;
+        if (Math.abs(list.scrollTop - top) > .5) list.scrollTop = top;
+      }
+    }
+    function move(n) {
+      const row = list.querySelector('[aria-rowindex="' + (1 + Math.floor(n / 3)) + '"]');
+      const next = row && cards(row)[n % 3];
+      if (!next) return;
+      next.focus({preventScroll: true});
+      choose(next, true);
+      return true;
+    }
+    function stop() { clearInterval(clock); slide?.remove(); slide = null; playing = false; }
+    function pauseResume() {
+      playing = !playing;
+      clearInterval(clock);
+      if (playing) clock = setInterval(() => {
+        if (document.hidden || !list.isConnected) return;
+        if (index + 1 < total) move(index + 1);
+        else stop();
+      }, 4000);
+    }
+    function start() {
+      if (!selected?.isConnected || slide) return;
+      panel.classList.remove('xp-focus');
+      selected.focus({preventScroll:true});
+      if (video) { selected.click(); return; } // Reproductor de clips de Steam.
+      slide = document.createElement('img');
+      slide.className = 'xp-show';
+      slide.src = big.src;
+      slide.onclick = stop;
+      document.body.append(slide);
+      pauseResume();
+    }
+    play.onclick = start;
+    up.onclick = () => move(Math.max(0, index - 3));
+    down.onclick = () => move(Math.min(total - 1, index + 3));
+    panel.onmousedown = e => e.preventDefault();
+    list.addEventListener('focusin', e => { panel.classList.remove('xp-focus'); choose(e.target.closest(S('.ListItem')), true); }, opts);
+    list.addEventListener('pointermove', e => {
+      if (!slide) { panel.classList.remove('xp-focus'); choose(e.target.closest(S('.ListItem')), false); }
+    }, opts);
+    // Rueda, flechas y mando avanzan por filas enteras. El visor de Steam
+    // conserva los controles propios y la última fila puede estar incompleta.
+    let wheel = 0;
+    list.addEventListener('wheel', e => {
+      if (slide || !e.deltaY || !total || page.querySelector(S('.OpenedItemContainer'))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (wheel * e.deltaY < 0) wheel = 0;
+      wheel += e.deltaY * (e.deltaMode ? 40 : 1);
+      if (Math.abs(wheel) < 32) return;
+      const dir = Math.sign(wheel);
+      wheel = 0;
+      const first = Math.round(list.scrollTop / pitch);
+      const top = Math.min(Math.max(0, Math.ceil(total / 3) - 3), Math.max(0, first + dir));
+      if (top === first) return;
+      list.scrollTop = top * pitch;
+      move(Math.min(total - 1, Math.max(0, index + 3 * dir)));
+    }, {passive:false, capture:true, signal:events.signal});
+    const mediaGridButton = e => e.detail?.button || ({Enter:1,Escape:2,ArrowLeft:11,ArrowRight:12,ArrowUp:9,ArrowDown:10})[e.key];
+    function input(e) {
+      const b = mediaGridButton(e);
+      if (!b || !list.isConnected || currentPath() !== '/media/grid') return;
+      if (slide && !list.contains(e.target) && e.target !== document.body) { stop(); return; }
+      if (slide) {
+        if (![1,2,9,10,11,12].includes(b)) { stop(); return; }
+        e.stopImmediatePropagation(); e.preventDefault();
+        if (b === 2) stop();
+        else if (b === 1) pauseResume();
+        else move(Math.max(0, Math.min(total - 1, index + (b === 9 || b === 11 ? -1 : 1))));
+      } else if (list.contains(e.target) && !page.querySelector(S('.OpenedItemContainer'))) {
+        const on = panel.classList.contains('xp-focus');
+        if (!on && b >= 9 && b <= 12 && !e.altKey && !e.ctrlKey && !e.shiftKey) {
+          let n = index;
+          if (b === 9 && index >= 3) n -= 3;
+          if (b === 10 && Math.floor(index/3) < Math.floor((total-1)/3)) n = Math.min(total-1,index+3);
+          if (b === 11 && index % 3) n--;
+          if (b === 12 && index % 3 < 2 && index+1 < total) n++;
+          if (n !== index && move(n)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+        }
+        if (!on && (b !== 11 || index % 3)) return;
+        panel.classList.toggle('xp-focus', b === 11);
+        if (![1,2,11,12].includes(b)) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        if (on && b === 1) start();
+      }
+    }
+    // Steam traduce la tecla a vgp_onbuttondown antes de que el mismo
+    // keydown llegue a Pictures. Consumir sólo el duplicado ya atendido.
+    let handled = null;
+    window.addEventListener('vgp_onbuttondown', e => {
+      input(e);
+      handled = e.defaultPrevented || e.cancelBubble ? {target:e.target,button:e.detail?.button} : null;
+    }, opts);
+    window.addEventListener('vgp_onbuttonup', () => { handled = null; }, opts);
+    window.addEventListener('keydown', e => {
+      const previous = handled;
+      handled = null;
+      if (previous && previous.target === e.target && previous.button === mediaGridButton(e)) {
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
+      input(e);
+    }, opts);
+    return {list, kind,
+      position: () => ({kind, index, first: Math.round(list.scrollTop / pitch)}),
+      restore(pos) {
+        if (!pitch || !total) return false;
+        const top = pos.first * pitch, n = Math.min(pos.index, total - 1);
+        if (Math.abs(list.scrollTop - top) > .5) {
+          list.scrollTop = top;
+          return false;
+        }
+        if (selected?.isConnected && index === n && document.activeElement === selected) return true;
+        move(n);
+        return false;
+      },
+      sync(step) {
+      if (step !== pitch) {
+        pitch = step;
+        page.style.setProperty('--xp-height', (step * 3 - 8) + 'px');
+      }
+      const key = Object.keys(list).find(k => k.startsWith('__reactFiber'));
+      let f = list[key];
+      while (f && !f.memoizedProps?.renderItem) f = f.return;
+      let top = f;
+      while (top?.return) top = top.return;
+      const props = (top?.stateNode?.current === top ? f : f?.alternate || f)?.memoizedProps;
+      total = (!props?.bHasNextPage && props?.items?.length) || props?.numTotal || list.querySelector('[role="grid"]').getAttribute('aria-rowcount') * 3;
+      const focused = list.querySelector(S('.ListItem.gpfocus, .ListItem:focus'));
+      choose(!selected?.isConnected ? focused || list.querySelector(S('.ListItem')) : selected, !selected?.isConnected && !!focused);
+    }, dispose() {
+      events.abort(); stop(); panel.remove(); selected?.removeAttribute('data-current');
+      list.removeAttribute('data-xp-wait');
+      page.removeAttribute('data-xp'); page.style.removeProperty('--xp-height');
+    }};
+  }
+

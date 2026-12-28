@@ -68,7 +68,7 @@
        gradientTransform="translate(.5 .5) rotate(0.0) scale(1.0 5.0) translate(-1.08 -0.5)"><stop offset="0.368627" stop-color="#ebebeb" stop-opacity="0"/><stop offset="0.411765" stop-color="#ffffff" stop-opacity="1"/><stop offset="0.501961" stop-color="#969696" stop-opacity="1"/><stop offset="0.592157" stop-color="#0f0f0f" stop-opacity="0"/></radialGradient>
     <radialGradient
        id="g12"
-       gradientTransform="translate(.5 .5) rotate(0.0) scale(5.555555555555555 1.8518518518518516) translate(-0.9 -0.5)"><stop offset="0.831373" stop-color="#0f0f0f" stop-opacity="0"/><stop offset="0.894118" stop-color="#0f0f0f" stop-opacity="0.098"/><stop offset="0.901961" stop-color="#232323" stop-opacity="0.7843"/><stop offset="0.909804" stop-color="#0f0f0f" stop-opacity="0.2941"/><stop offset="0.956863" stop-color="#0f0f0f" stop-opacity="0"/></radialGradient>
+       gradientTransform="translate(.5 .5) rotate(0.0) scale(5.555555555555555 1.8518518518518516) translate(-0.9 -0.5)"><stop offset="0.8314" stop-color="#0f0f0f" stop-opacity="0"/><stop offset="0.8902" stop-color="#0f0f0f" stop-opacity="0.098"/><stop offset="0.9059" stop-color="#232323" stop-opacity="0.7843"/><stop offset="0.9176" stop-color="#0f0f0f" stop-opacity="0.2941"/><stop offset="0.9686" stop-color="#0f0f0f" stop-opacity="0"/></radialGradient>
     <radialGradient
        id="g13"
        gradientTransform="translate(.5 .5) rotate(0.0) scale(6.666666666666667 2.3255813953488373) translate(-0.9199999999999999 -0.5)">

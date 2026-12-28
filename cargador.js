@@ -14,6 +14,30 @@
     return /Big Picture/['test'](t);
   })();
   const TXT = { css: ['blades.css', 'guide.css', 'glyphs.css'], js: MAIN ? ['xam-notify.js', 'blades.js', 'pages.js'] : ['xam-notify.js'] };
+  // el código de las blades está partido en archivos (carpeta codigo): se unen en este orden adentro de una sola función
+  const PARTES = [
+    '01-inicio-y-blades', '02-fondo-animado', '03-animaciones-base', '04-iconos-y-system', '05-cambio-de-blade',
+    '06-sonidos-y-gatillos', '07-armado-de-blades', '08-lista-de-juegos', '09-paginas-base', '10-pictures-y-videos',
+    '11-home-games-media', '12-logros-y-musica', '13-friends', '14-marketplace-y-media-center', '15-cambio-de-pantalla',
+    '16-entrar-y-salir', '17-games-library', '18-popups-y-carteles', '19-guia', '20-menus-y-dialogos',
+    '21-guia-tamano-y-estilo', '22-guia-en-juegos', '23-menu-rapido', '24-boton-b-y-foco', '25-barra-de-abajo',
+    '26-arranque'];
+  // errores que el tema se saltea para no romper Big Picture: antes se tapaban, ahora quedan anotados (una fila por lugar y
+  // mensaje, hasta 150). Se ven con __x360['fallas']() en DevTools: lugar, archivo y renglón, mensaje y cuántas veces.
+  const fallas = new Map();
+  X['anotar'] = (donde, e) => {
+    try {
+      const k = donde + ': ' + String(e?.['message'] || e)['slice'](0, 160);
+      let f = fallas['get'](k);
+      if (!f) { if (fallas['size'] >= 150) return; f = { veces: 0, pila: String(e?.['stack'] || '') }; fallas['set'](k, f); }
+      f['veces']++;
+    } catch {  }
+  };
+  X['fallas'] = () => [...fallas]['map'](([k, f]) => {
+    const m = /x360\/blades\.js:(\d+)/['exec'](f['pila']), n = m ? +m[1] : 0;
+    const q = n && X['partes']?.['filter'](x => x[0] <= n)['pop']();
+    return { falla: k, archivo: q ? q[1] + ' renglón ' + (n - q[0] + 1) : '', veces: f['veces'] };
+  });
   X.cssText = {}; X.src = {};
   // cuánto tarda cada paso del arranque (ms desde que se abrió la página): __x360['tiempos'] en DevTools
   const tiempos = X['tiempos'] = {}; const marca = k => { tiempos[k] = Math['round'](performance['now']()); };
@@ -274,10 +298,17 @@
     }));
     marca('css');
   }
+  // blades.js = todas las PARTES juntas adentro de una función. X['partes'] = en qué renglón empieza cada una (para fallas)
+  const juntar = async () => {
+    const ts = (await Promise['all'](PARTES['map'](n => get(BASE + 'codigo/' + n + '.js.txt'))))['map'](t => t['endsWith']('\n') ? t : t + '\n');
+    let r = 2;
+    X['partes'] = ts['map']((t, i) => { const a = r; r += t['split']('\n')['length'] - 1; return [a, PARTES[i]]; });
+    return '(() => {\n' + ts['join']('') + '})();\n';
+  };
   // --- código: cada archivo como script común, en orden ---
   for (const file of TXT['js']) {
     try {
-      const t = await get(BASE + file + '.txt');
+      const t = file === 'blades.js' ? await juntar() : await get(BASE + file + '.txt');
       X.src[file] = t;
       await new Promise(res => {
         const s = document['createElement']('script');

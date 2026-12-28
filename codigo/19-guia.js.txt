@@ -1,0 +1,154 @@
+  // La Guía: el panel con sus filas y sus botones (buildGuide).
+  // Panel de Friends (Quick Access) más bajo y centrado de arriba a abajo, con el mismo espacio arriba y abajo.
+  // Se mide dónde quedó y se corrige de a poco, así funciona sin importar cómo lo posicione Steam.
+  // Menú de Steam (F1 / botón Xbox) como la guía de la 360. Steam lo dibuja en otra ventana y con su propio
+  // armado, así que no se le cambia el estilo: se dibuja un panel propio encima, sacado de los archivos de la Guía
+  // (xam.xex / hud.xex / huduiskin.xex; guide.css): Home = la tarjeta de "Sign In" (con la foto del perfil),
+  // Library..Downloads = filas con íconos de la 360, Settings = "Personal Settings" (solo texto), Power = el banner
+  // de abajo; fondo, blade y anillo son imágenes del visor (sacar-guia-xam.js). El de Steam queda invisible debajo, haciendo el
+  // trabajo (moverse con el mando, abrir cada opción), así que las filas siguen su mismo orden.
+  const GUIDE_ICONS = ['ico_64x_games.png', 'ico_32x_marketplace.png', 'ico_64x_friend.png', 'ico_96x_Camera.png', 'ico_64x_Downloads.png'];
+  function guideMenu() {
+    for (const doc of allDocs()) {
+      try { const m = doc.querySelector(S('#MainNavMenuContainer .Menu')); if (m) return m; } catch (err) { anotar('guideMenu', err); }
+    }
+    return null;
+  }
+  // menú abierto: se pregunta a Steam (MenuStore, 1 = menú principal) y no a la clase .Open, que Steam cambió por un código
+  // en la actualización del 2026-12-16 (la tabla de Millennium no la tiene). guide.css usa data-x360-open.
+  function guideIsOpen(menu) {
+    if (menu?.__gLeaving) return false;
+    if (menu?.__gInst) return juegoAbierta(menu);
+    try { const ms = instance()?.MenuStore; if (ms && 'm_eOpenSideMenu' in ms) return ms.m_eOpenSideMenu === 1; } catch (err) { anotar('guideIsOpen', err); }
+    return menu.matches(S('.Open'));
+  }
+  function guideMarkOpen(menu) {
+    const open = guideIsOpen(menu);
+    if (open !== menu.hasAttribute('data-x360-open')) menu.toggleAttribute('data-x360-open', open);
+  }
+  const letras = new Map();
+  function letraGris(el, l, peso) {
+    const k = l + peso, pone = () => { el.style.setProperty('--x360-letra', letras.get(k)); el.setAttribute('data-x360-letra', ''); };
+    if (letras.has(k)) return pone();
+    const fuente = peso + ' 161px "NXE Convection"';
+    document.fonts.load(fuente, l).then(() => {
+      if (!letras.has(k)) {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d'); g.font = fuente; g.fillStyle = '#00000080';
+        const m = g.measureText(l);
+        g.fillText(l, 125 - m.width / 2, 125 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+        letras.set(k, 'url(' + c.toDataURL() + ')');
+      }
+      pone();
+    }).catch(err => anotar('letraGris', err));
+  }
+  function guideHint(doc, letter, label) {
+    const el = doc.createElement('div');
+    el.className = 'x360-guide-hint' + (label ? '' : ' x360-guide-off');
+    el.dataset.btn = letter;
+    if (label) { const t = doc.createElement('span'); t.textContent = label; el.append(t); }
+    const g = doc.createElement('i');
+    if (!label) { g.textContent = letter; letraGris(g, letter, 700); }
+    el.append(g);
+    // tecla que se ve en vez del botón cuando se usa el teclado (Esc / Enter)
+    if (label) { const k = doc.createElement('kbd'); k.className = 'x360-guide-key'; el.append(k); }
+    return el;
+  }
+  // Con teclado: el menú muestra las mismas teclas que la barra de abajo (Steam no pone ninguna en la ventana del menú)
+  function guideKeys(panel) {
+    const foot = document.querySelector('#Footer');
+    const kb = !!foot?.hasAttribute('data-x360-kbmode');
+    if (kb !== panel.hasAttribute('data-x360-kb')) panel.toggleAttribute('data-x360-kb', kb);
+    if (!kb) return;
+    for (const [k, def] of [['a', 'Enter'], ['b', 'Esc']]) {
+      const cap = foot.querySelector(S(`.ActionButtonLegend[data-x360-btn="${k}"][data-x360-kb]:not([data-x360-fake]) .KeyCap`));
+      const txt = (cap?.textContent || '').trim() || def;
+      const el = panel.querySelector(`.x360-guide-hint[data-btn="${k.toUpperCase()}"] .x360-guide-key`);
+      if (el && el.textContent !== txt) el.textContent = txt;
+    }
+  }
+  function buildGuide(menu) {
+    const doc = menu.ownerDocument;
+    const panel = doc.createElement('div');
+    panel.className = 'x360-guide';
+    panel.innerHTML = '<div class="x360-guide-body"><div class="x360-guide-top"><b></b></div><div class="x360-guide-list"></div><div class="x360-guide-bottom"><div class="x360-guide-col"></div><div class="x360-guide-col x360-guide-right"></div></div></div><i class="x360-guide-ring"></i>';
+    // fondo: las imágenes del visor (sacar-guia-xam.js), debajo de todo: guia-x-no siempre y encima solo el brillo de la elegida
+    const pics = doc.createElement('div');
+    pics.className = 'x360-guide-pics';
+    const base = doc.createElement('img'); base.alt = ''; base.dataset.k = 'base'; pics.append(base);
+    const edge = doc.createElement('img'); edge.alt = ''; edge.dataset.k = 'no'; edge.className = 'x360-guide-edge'; pics.append(edge);
+    const frames = doc.createElement('div'); frames.className = 'x360-guide-frames'; pics.append(frames);
+    for (const k of ['no', '0', '1', '2', '3', '4', '5', '6', '7']) {
+      const im = doc.createElement('img');
+      im.alt = ''; im.dataset.k = k;
+      frames.append(im);
+    }
+    panel.prepend(pics);
+    guideApplySkin(panel);
+    fillHints(panel);
+    menu.append(panel);
+    guideMarkOpen(menu);
+    new MutationObserver(() => { guideMarkOpen(menu); syncGuideFocus(menu); }).observe(menu, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // entrada deslizándose (guide.css tiene las transiciones de entrada y salida): Steam pone la clase Open con la ventanita
+    // todavía oculta y la transición terminaba antes de verse (y una animación creada al volverse visible termina de golpe:
+    // el reloj de la ventanita salta). Al hacerse visible el panel se pone afuera sin transición (data-x360-enter, también
+    // apaga lo que aparece después: botones, hora, leyendas, anillo) y, dos cuadros después, se suelta.
+    const refresh = wide => { if (menu.__gInst) return styleGuideMenu(menu); if (wide) guideWiden(true); styleGuide(); };
+    doc.defaultView.addEventListener('resize', () => { try { refresh(); } catch (err) { anotar('buildGuide', err); } });
+    doc.addEventListener('visibilitychange', () => {
+      const win = doc.defaultView;
+      if (doc.visibilityState !== 'visible') {
+        panel.setAttribute('data-x360-enter', '');
+        try { juegoGuardar(menu); } catch (err) { anotar('buildGuide', err); }
+        guideMarkOpen(menu);
+        return;
+      }
+      guideMarkOpen(menu);
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+        juegoCaja(menu)?.removeAttribute('data-x360-jquieta');
+        if (!menu.hasAttribute('data-x360-open')) panel.removeAttribute('data-x360-enter');
+      }));
+      if (!menu.hasAttribute('data-x360-open')) return;
+      guideApplySkin(panel);
+      panel.setAttribute('data-x360-enter', '');
+      try { refresh(true); } catch (err) { anotar('buildGuide', err); }
+      const t0 = performance.now(), wantW = Math.min(guideW() - 20, 400);
+      const waitReady = () => {
+        if (doc.visibilityState !== 'visible' || !menu.hasAttribute('data-x360-open')) return;
+        try { refresh(); } catch (err) { anotar('buildGuide', err); }
+        if (menu.__gInst || (win.innerWidth >= wantW && win.innerHeight >= 300) || performance.now() - t0 > 220) {
+          win.requestAnimationFrame(() => win.requestAnimationFrame(() => panel.removeAttribute('data-x360-enter')));
+        } else {
+          try { refresh(true); } catch (err) { anotar('buildGuide', err); }
+          win.requestAnimationFrame(waitReady);
+        }
+      };
+      win.requestAnimationFrame(waitReady);
+    });
+    return panel;
+  }
+  // Skin de la Guía (System > Customization > Xbox): '' = el metal de siempre (glass.png); si no, uno de los temas de
+  // hud.xex (texturas en imagenes\360\guia-temas\<Tema>\, sacadas con sacar-guia-xam.js y window.GUIA_TEMA)
+  const GUIDE_SKIN_KEY = 'x360-guide-skin';
+  const GUIDE_SKINS = [['', 'Xbox 360 (Default)'], ['Carbon', 'Carbon'], ['Wood', 'Wood'], ['Pearl', 'Pearl'], ['Sahara', 'Sahara'],
+    ['H2O', 'H2O'], ['Bubbles', 'Bubbles'], ['Fiber', 'Fiber']];
+  function guideSkin() {
+    let s = '';
+    try { s = localStorage.getItem(GUIDE_SKIN_KEY) || ''; } catch (err) { anotar('guideSkin', err); }
+    return GUIDE_SKINS.some(o => o[0] === s) ? s : '';
+  }
+  function guideApplySkin(panel) {
+    const s = guideSkin();
+    if (panel.dataset.skin === s && panel.querySelector('.x360-guide-pics img[src]')) return;
+    panel.dataset.skin = s;
+    const dir = BASE + 'imagenes/360/' + (s ? 'guia-temas/' + s + '/' : '');
+    for (const im of panel.querySelectorAll('.x360-guide-pics img')) {
+      im.src = dir + 'guia-x-' + im.dataset.k + '.png';
+      try { im.decode?.().catch(err => anotar('guideApplySkin', err)); } catch (err) { anotar('guideApplySkin', err); }
+    }
+  }
+  function fillHints(scope) {
+    const doc = scope.ownerDocument;
+    const right = scope.querySelector('.x360-guide-right');
+    right.append(guideHint(doc, 'Y'), guideHint(doc, 'X'), guideHint(doc, 'B', 'Back'), guideHint(doc, 'A', 'Select'));
+  }

@@ -1,0 +1,210 @@
+  // Arranque del código, lista de blades y elegir una (select, placeBlades, flyIn).
+  if (window.__x360Blades) return;
+  window.__x360Blades = true;
+  const S = window.__x360S || (s => s);
+  const anotar = window.__x360?.anotar || (() => {});
+  /* ÍNDICE: el código está partido en archivos y cargador.js los une EN ESTE ORDEN adentro de una sola función (comparten
+     variables; ninguno anda suelto). Para sumar o renombrar uno, cambiar también la lista PARTES de cargador.js.
+     01-inicio-y-blades: Arranque del código, lista de blades y elegir una (select, placeBlades, flyIn).
+     02-fondo-animado: Fondo de aros en movimiento (WebGL). Se dibuja en un hilo aparte: fondoAros, fondoProgram, fondoGrad, fondoDraw y fondoHilo se copian como texto al hilo, así que no pueden usar nada de afuera.
+     03-animaciones-base: Piezas que usan las animaciones de las blades: cuadros de la 360 (animRows, animIn, animStart), fundidos y brillo.
+     04-iconos-y-system: Íconos de arriba (red, batería, avisos), y la lista de System: íconos, línea y desplazamiento.
+     05-cambio-de-blade: Cambio de sección con las animaciones de la 360 (animSwitch).
+     06-sonidos-y-gatillos: Sonidos de las blades, cambio con L2/R2 (go) y corte de color (runWipe).
+     07-armado-de-blades: Arma las blades en la pantalla (build), la tarjeta del jugador y la espera del arranque (boot).
+     08-lista-de-juegos: Games Library: la lista de juegos y el panel de datos (gpUpdate, glApps, glImg).
+     09-paginas-base: Lo común a las páginas propias: rutas (hubInstalled), foco del mando (hubFocus), lugar (hubPlace) y opciones "Xbox" de Customization.
+     10-pictures-y-videos: Pictures y Videos: la grilla y el panel de la izquierda.
+     11-home-games-media: Los menús de Home, Games y Media (HubPage).
+     12-logros-y-musica: Achievements, Played Games y Music.
+     13-friends: Community: amigos, invitaciones, chat y ficha de cada amigo.
+     14-marketplace-y-media-center: El menú de Marketplace y la pantalla de Media Center.
+     15-cambio-de-pantalla: Cada cambio de página de Steam: qué blade, qué título y qué color van (sync).
+     16-entrar-y-salir: Animaciones de entrar a una pantalla interna y volver (anim3, subEnter, subSwap).
+     17-games-library: Pestañas de Games Library, buscador y ficha de un juego (makeStrip, tabSwap, arribaSubir).
+     18-popups-y-carteles: Ventanas emergentes: estilo, avisos, centrado de carteles y capa oscura (setVeil).
+     19-guia: La Guía: el panel con sus filas y sus botones (buildGuide).
+     20-menus-y-dialogos: Menús de opciones, filtro de la biblioteca y diálogos con el estilo de la 360 (mbDress).
+     21-guia-tamano-y-estilo: Tamaño y estilo de la ventana de la Guía (guideWiden, styleGuideMenu).
+     22-guia-en-juegos: La Guía adentro de un juego.
+     23-menu-rapido: Notifications y el menú rápido de Steam como una Guía desde la derecha.
+     24-boton-b-y-foco: Botón B en la primera pantalla, marcas de lo elegido (focoMarcas) y estilo del menú rápido.
+     25-barra-de-abajo: Barra de abajo: botones Y, X, B y A (arrangeFooter), y el vidrio de la tienda.
+     26-arranque: Marcas de la pantalla, vigilantes de cambios y lo que se pone en marcha al final.
+     Ojo: varias partes leen cosas internas de Steam (fibras de React, módulos, enums): si Steam se actualiza y algo deja de
+     andar, empezar por ahí. */
+  // carpeta del tema sacada de la dirección de este archivo (2026-12-14): instalado desde la tienda la carpeta se llama
+  // como el repositorio, no X360-Blades. Si no se puede leer, la de siempre.
+  // (cargado por cargador.js: la carpeta la da él)
+  const BASE = window.__x360?.BASE || (() => { const s = document.currentScript?.src || ''; return /\/themes\/[^/]+\//.test(s) ? s.split(/[?#]/)[0].replace(/[^/]*$/, '') : 'https://millennium.host/v1/themes/X360-Blades/'; })();
+  const POPUP_SHEETS = ['font.css', 'glyphs.css', 'guide.css'];
+  const BLADES = [
+    // marketplace abre su menú estilo 360 (MarketPage, '/x360/marketplace'); cada opción abre una parte de la tienda.
+    // Downloads (/library/downloads) también es de Marketplace, como "Active Downloads" de la 360
+    { label: 'marketplace', color: 5, path: '/x360/marketplace', match: /^\/(store|steamweb|browser|x360\/marketplace|library\/downloads)/ },
+    // home, games y media abren un menú estilo 360 (HubPage: '/x360/home', '/x360/games', '/x360/media'). La Home de Steam
+    // (/library/home) se cambia por el menú de Home (sync). "Games Library" abre /library y "Pictures" /media/grid
+    { label: 'home', color: 1, path: '/x360/home', match: /^\/(library\/home|invites|x360\/(home|friends))/ },
+    { label: 'games', color: 2, path: '/x360/games', match: /^\/(library|x360\/(games|achievements|played))/ },
+    { label: 'media', color: 3, path: '/x360/media', match: /^\/(media|x360\/(media|music|wmc))/ },
+    { label: 'system', color: 4, path: '/settings', match: /^\/settings/ },
+  ];
+  const SLIDE_MS = 200; // lo que tarda el panel nuevo en terminar de llegar
+  const TRIGGER_LEFT = 7, TRIGGER_RIGHT = 8;
+  // ancho del menú F1 (ver guideWiden): la Guía va de x 64 a 696 en unidades de escena, 770 de alto = toda la pantalla
+  const guideW = () => Math.ceil(632 * (window.innerHeight || 1080) / 770);
+  // Sonidos al cambiar de pestaña: LT (izquierda) y RT (derecha)
+  const SOUND_LEFT = 'x360_left.wav', SOUND_RIGHT = 'x360_right.wav';
+  let nav, title, jewel, active = -1, root;
+  function instance() {
+    try {
+      const store = (window.opener || window).SteamUIStore || window.SteamUIStore;
+      return store?.WindowStore?.GamepadUIMainWindowInstance;
+    } catch { return undefined; }
+  }
+  function currentPath() {
+    const inst = instance();
+    return inst?.m_history?.location?.pathname || inst?.m_locationPathname || '';
+  }
+  var juegoConfAt; // Controller settings pedido desde la Guía de un juego: con el color de Games
+  function bladeForPath(path) {
+    if (path === '/apprunning') return 2;
+    if (juegoConfAt && performance.now() - juegoConfAt < 3000 && /^\/app\/\d+\/controllerconfigurator/.test(path)) return 2;
+    // la página de una banda sonora (abierta desde Music) queda en la blade de media, no en la de games
+    const app = /^\/library\/app\/(\d+)/.exec(path);
+    if (app) {
+      try { if ((window.opener || window).appStore.GetAppOverviewByAppID(+app[1])?.app_type === 8192) return BLADES.findIndex(b => b.label === 'media'); } catch (err) { anotar('bladeForPath', err); }
+    }
+    return BLADES.findIndex(b => b.match.test(path));
+  }
+  // mode: 'out' = se abre un juego y cambia la blade (ej. desde Home): las blades salen desde donde están y se
+  // reacomodan recién cuando ya están afuera; 'in' = se vuelve de un juego a otra blade: entran desde los costados
+  // directo a su lugar nuevo. En los dos casos el color se funde (sin corte) y el contenido no se desliza.
+  let outTimer = 0;
+  function select(index, hold, mode) {
+    if (index < 0 || !root) return;
+    const back = mode === 'in' || returning; returning = false;
+    const out = mode === 'out';
+    const quiet = back || out;
+    const prev = active;
+    clearTimeout(outTimer);
+    stopSwitch(); // un cambio anterior que todavía corre termina de golpe
+    stopBandSlide();
+    // primero se mide todo lo que hace falta (posiciones de antes) y recién después se cambia algo: medir en medio de los
+    // cambios obligaba a recalcular la página entera varias veces al cambiar de blade
+    const wipeInfo = prepareWipe(index);
+    // brillo de color de la blade abierta: si la blade nueva viene desde la derecha, viaja pegado a ella
+    const jewelFrom = !quiet && active >= 0 && index > active ? nav.querySelectorAll(':scope > button')[index]?.getBoundingClientRect() : null;
+    if (active >= 0 && index !== active) { if (hold) hideContent(); else if (!quiet) slide(index > active ? 'right' : 'left'); }
+    if (active >= 0 && index !== active) {
+      startFootFade();
+      if (quiet) root.removeAttribute('data-x360-band-hide'); // las bandas se estiran/encogen a la vista: no se esconden
+    }
+    active = index;
+    root.dataset.blade = String(BLADES[index].color);
+    if (root.dataset.blade !== '4') root.removeAttribute('data-x360-syslist');
+    root.style.setProperty('--x360-left-count', String(index));
+    root.style.setProperty('--x360-right-count', String(BLADES.length - 1 - index));
+    title.textContent = BLADES[index].label;
+    // los íconos de Steam ya están en su lugar nuevo: la copia también, en el cuadro siguiente (antes de dibujarlo): medida en
+    // el medio del cambio obligaba a recalcular la pantalla entera dos veces por toque (2026-12-18)
+    requestAnimationFrame(() => { try { statusMirror(); } catch (err) { anotar('select', err); } });
+    if (out) {
+      try { runFade(wipeInfo); } catch (err) { anotar('select', err); }
+      outTimer = setTimeout(() => {
+        if (!root?.hasAttribute('data-x360-detail')) return placeBlades();
+        root.setAttribute('data-x360-return', ''); // afuera de la pantalla: se acomodan sin transición
+        placeBlades();
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (!flyTimer) root?.removeAttribute('data-x360-return'); }));
+      }, FLY_MS + 20);
+      return;
+    }
+    // LT/RT a la blade de al lado: las animaciones de la 360 (animSwitch); si no están, las de antes
+    if (!back && prev >= 0) { try { if (animSwitch(prev, index, wipeInfo)) return; } catch { stopSwitch(); } }
+    placeBlades();
+    if (back) { try { runFade(wipeInfo); } catch (err) { anotar('select', err); } try { flyIn(); } catch (err) { anotar('select', err); } return; }
+    try { runWipe(wipeInfo); } catch (err) { anotar('select', err); }
+    try { slideBands(wipeInfo, prev); } catch (err) { anotar('select', err); }
+    try { moveJewel(jewelFrom); } catch (err) { anotar('select', err); }
+  }
+  const bandParts = glass => {
+    const list = [...nav.querySelectorAll(':scope > .x360-panel, :scope > .x360-stmirror' + (glass ? ', :scope > .x360-bands > .x360-band-travel i' : ''))].map(el => [el, {}]);
+    const tone = root.dataset.blade === '5' && nav.querySelector(':scope > .x360-market-tone');
+    if (tone) list.push([tone, { pseudoElement: '::before' }], [tone, { pseudoElement: '::after' }]);
+    return list;
+  };
+  const bandBlink = cut => [{ offset: 0, opacity: 0, easing: 'steps(1, end)' }, { offset: cut, opacity: 1 }, { offset: 1, opacity: 1 }];
+  // Cambio sin animSwitch (con el mouse o saltando varias blades): lo mismo, con los tiempos de placeBlades (SLIDE_MS).
+  let bandSlide = null;
+  function stopBandSlide() {
+    if (!bandSlide) return;
+    clearTimeout(bandSlide.t);
+    bandSlide.anims.forEach(a => { try { a.cancel(); } catch (err) { anotar('stopBandSlide', err); } });
+    bandSlide = null;
+    if (!swState) root?.removeAttribute('data-x360-swrun');
+  }
+  function slideBands(info, from) {
+    if (!info || from < 0) return;
+    root.setAttribute('data-x360-swrun', BLADES[from]?.label === 'system' ? 'system' : '');
+    const anims = bandParts(true).map(([el, o]) => el.animate(bandBlink(SLIDE_MS / (SLIDE_MS + 60)), Object.assign({ duration: SLIDE_MS + 60 }, o)));
+    const me = { anims, t: 0 };
+    // las barras fijas toman el lugar de las de viaje recién cuando termina la animación, no por reloj: si Steam tarda en
+    // dibujar el primer cuadro, el reloj llegaba antes y se veían las barras fijas sin la luz del medio (el reloj queda de respaldo)
+    const end = () => { if (bandSlide === me) { clearTimeout(me.t); bandSlide = null; if (!swState) root?.removeAttribute('data-x360-swrun'); } };
+    if (anims[0]) anims[0].onfinish = end;
+    me.t = setTimeout(end, SLIDE_MS + 900);
+    bandSlide = me;
+  }
+  function placeBlades() {
+    const index = active;
+    [...nav.querySelectorAll('button')].forEach((button, i) => {
+      const side = i < index ? 'left' : i > index ? 'right' : 'open';
+      button.dataset.side = side;
+      button.style.setProperty('--slot', String(side === 'right' ? BLADES.length - 1 - i : i));
+      button.style.setProperty('--depth', String(Math.abs(i - index)));
+      button.tabIndex = side === 'open' ? -1 : 0;
+      if (side === 'open') button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    jewel.style.setProperty('--slot', String(index));
+    clearTimeout(mpBarTimer); mpBarTimer = setTimeout(mpBarPos, 460); // después de que terminan de moverse (.42s)
+  }
+  // Marketplace: la barra de abajo lleva burbujas dibujadas como las de la foto de la 360 (imagenes/360/mp-burbujas.svg,
+  // blades.css "Barra de abajo del Marketplace"). La banda está hecha de dos piezas (.x360-bands::after arriba y
+  // .x360-bands-fill abajo) en lugares distintos: acá se mide dónde queda cada una para que la foto caiga en el mismo
+  // lugar de la pantalla en las dos. Solo al acomodar las blades y al cambiar el tamaño de la ventana.
+  var mpBarTimer = 0; // var: placeBlades puede correr antes de esta línea
+  function mpBarPos() {
+    try {
+      if (!nav || root?.dataset.blade !== '5') return;
+      const bands = nav.querySelector('.x360-bands'), fill = bands?.querySelector('.x360-bands-fill');
+      if (!fill) return;
+      const b = bands.getBoundingClientRect(), f = fill.getBoundingClientRect();
+      const afterTop = parseFloat(getComputedStyle(bands, '::after').top) || 0;
+      const k = innerHeight / 1081, Y = 901.4 * k; // la foto empieza 901,4 px abajo en una pantalla de 1081
+      bands.style.setProperty('--mpb-ax', -b.left + 'px');
+      bands.style.setProperty('--mpb-ay', (Y - b.top - afterTop) + 'px');
+      bands.style.setProperty('--mpb-fx', -f.left + 'px');
+      bands.style.setProperty('--mpb-fy', (Y - f.top) + 'px');
+      bands.style.setProperty('--mpb-w', innerWidth + 'px');
+      bands.style.setProperty('--mpb-h', (1081 - 901.4) * k + 'px');
+    } catch (err) { anotar('mpBarPos', err); }
+  }
+  // un píxel de la pantalla en px de CSS: las blades se acomodan en píxeles enteros (blades.css, --x360-px)
+  const pixelReal = () => document.documentElement.style.setProperty('--x360-px', 1 / (window.devicePixelRatio || 1) + 'px');
+  pixelReal();
+  window.addEventListener('resize', () => { pixelReal(); clearTimeout(mpBarTimer); mpBarTimer = setTimeout(mpBarPos, 200); });
+  let returning = false, flyTimer = 0;
+  const FLY_MS = 420, FLY_EASE = 'cubic-bezier(.45, 0, .2, 1)';
+  function flyIn() {
+    root.setAttribute('data-x360-return', ''); // sin transiciones de CSS en blades y brillo: los mueve esto
+    const opts = { duration: FLY_MS, easing: FLY_EASE };
+    jewel.getAnimations().forEach(a => a.cancel());
+    for (const b of nav.querySelectorAll(':scope > button')) {
+      b.getAnimations().forEach(a => a.cancel());
+      b.animate([{ translate: (b.dataset.side === 'right' ? '30vw' : '-30vw') + ' 0' }, { translate: '0 0' }], opts);
+    }
+    jewel.animate([{ translate: '-30vw 0' }, { translate: '0 0' }], opts);
+    clearTimeout(flyTimer);
+    flyTimer = setTimeout(() => { flyTimer = 0; root?.removeAttribute('data-x360-return'); }, FLY_MS + 30);
+  }

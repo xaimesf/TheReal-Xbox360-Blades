@@ -1,0 +1,238 @@
+  // Íconos de arriba (red, batería, avisos), y la lista de System: íconos, línea y desplazamiento.
+  // Íconos de arriba (avisos, red y batería) con los de la 360: barras de WirelessStrength (dash 6717, network) y la pila de la Guía
+  // (ico_32x_Battery1-4, hud). Se miran cada 3 s: la intensidad sale de las 4 partes del ícono de Steam (las que no llegan
+  // van apagadas) y la carga de flLevel. Si Steam pone otro ícono (sin red, cable), queda el suyo.
+  function statusIcons() {
+    // Power > Battery Percentage también controla la pila de la cabecera.
+    // Sin data-x360-ico queda fuera de la copia que se usa al mover las blades.
+    const showBattery = (window.opener || window).settingsStore?.GetBatteryPreferences?.()?.Value?.bShowBatteryPercentage;
+    for (const h of document.querySelectorAll(S('#header .HeaderItem'))) {
+      let ico = '';
+      if (h.querySelector(S('.BatteryIcon'))) {
+        let lvl = null;
+        let ac = false;
+        try { const k = Object.keys(h).find(k => k.startsWith('__reactFiber')); for (let f = h[k], i = 0; f && i < 8 && lvl == null; i++, f = f.return) { const st = f.memoizedProps?.state; lvl = st?.flLevel ?? null; ac = st?.eACState === 2; } } catch (err) { anotar('statusIcons', err); }
+        // sin el dato todavía (recién arrancado): llena, para que nunca se vea la pila de Steam (pedido 2026-12-11)
+        if (showBattery !== false) ico = lvl != null ? 'bat-' + Math.min(4, Math.max(1, Math.ceil(lvl * 4))) + (ac ? '-c' : '') + '.png' : 'bat-4.png';
+      } else if (h.matches(S('.UpdatesIcon'))) {
+        ico = 'system-update-360.svg';
+      } else if (h.querySelector(S('.HeaderDownloadContainer'))) {
+        ico = 'ico_32x_ActiveDownloads.png';
+      } else if (h.querySelector('svg .SVGIcon_Notification')) {
+        ico = 'bell-360.svg';
+      } else {
+        const ps = [...h.querySelectorAll('svg path')];
+        if (ps.length === 4 && /^M3 33H/.test(ps[0].getAttribute('d') || '')) {
+          let n = ps.filter(p => parseFloat(p.getAttribute('fill-opacity') ?? '1') > .9).length;
+          // Steam en Windows ya no sabe la intensidad del WiFi (2026-12-16: lista de redes vacía, strength 0) y pinta las 4
+          // rayitas apagadas aunque haya internet: con internet y sin el dato, llenas (como la 360 conectada)
+          if (!n) { try { if ((window.opener || window).SystemNetworkStore?.hasInternetConnection) n = 4; } catch (err) { anotar('statusIcons', err); } }
+          ico = 'net-' + n + '.png';
+        }
+      }
+      if ((h.dataset.x360Ico || '') === ico) continue;
+      if (ico) { h.dataset.x360Ico = ico; h.style.setProperty('--x360-ico', `url("${BASE}imagenes/360/${ico}")`); }
+      else { delete h.dataset.x360Ico; h.style.removeProperty('--x360-ico'); }
+    }
+    statusMirror();
+  }
+  function statusMirror() {
+    if (!nav || !root) return;
+    let box = nav.querySelector(':scope > .x360-stmirror');
+    if (!box) { box = document.createElement('div'); box.className = 'x360-stmirror'; nav.append(box); }
+    const N = nav.getBoundingClientRect();
+    const items = [...document.querySelectorAll(S('#header .HeaderItem[data-x360-ico]'))];
+    while (box.children.length > items.length) box.lastChild.remove();
+    while (box.children.length < items.length) box.append(document.createElement('i'));
+    items.forEach((h, i) => {
+      const el = box.children[i], r = h.getBoundingClientRect(), a = getComputedStyle(h, '::after');
+      const st = `left:${r.left - N.left}px;top:${r.top - N.top}px;width:${r.width}px;height:${r.height}px;--w:${a.width};--h:${a.height};--ml:${a.marginLeft};--mt:${a.marginTop};--img:${a.backgroundImage};--f:${a.filter};${r.width ? '' : 'display:none;'}`;
+      if (el.getAttribute('style') !== st) el.setAttribute('style', st);
+    });
+  }
+  setInterval(() => { try { if (root && !root.hasAttribute('data-x360-off')) { raizMarcas(); statusIcons(); sysCats(); sysIcons(); searchSeen(); } } catch (err) { anotar('04-iconos-y-system', err); } }, 500);
+  // (2026-12-18) el buscador ya se vio entero una vez: desde ahí, si Steam lo vacía (con un cartel abierto, como Power), el tema
+  // lo sigue dibujando (blades.css final). Antes de eso no: al arrancar Steam lo pone vacío unos segundos.
+  function searchSeen() {
+    if (!root.hasAttribute('data-x360-search-ok') && document.querySelector(S('#header .SearchAndTitleContainer.ShowingSearch'))) root.setAttribute('data-x360-search-ok', '');
+  }
+  const snapPx = n => Math.round(n * devicePixelRatio) / devicePixelRatio;
+  function screenPixel() {
+    document.documentElement.style.setProperty('--x360-px', (1 / devicePixelRatio) + 'px');
+  }
+  screenPixel();
+  window.addEventListener('resize', screenPixel);
+  let sysPrevList = null;
+  const sysPrevObs = new MutationObserver(() => sysPrev(sysPrevList));
+  function sysPrev(list) {
+    if (!list) return;
+    if (list !== sysPrevList) {
+      sysPrevList = list; sysPrevObs.disconnect();
+      sysPrevObs.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
+    // Los dos tramos se actualizan junto con Active, antes de pintar. Esperar a
+    // sysCats dejaba el tramo inferior en 0 al visitar cada fila por primera vez.
+    const items = [...list.querySelectorAll(S(':scope > .PagedSettingsDialog_PageListItem'))];
+    const idx = items.findIndex(e => e.matches(S('.Active')));
+    const act = items[idx], prev = items[idx - 1];
+    for (const e of list.querySelectorAll('[data-x360-prev]')) if (e !== prev) e.removeAttribute('data-x360-prev');
+    if (prev && !prev.hasAttribute('data-x360-prev')) prev.setAttribute('data-x360-prev', '');
+    if (act) {
+      const tail = `calc(${items.length - 1 - idx} * var(--sys-step))`;
+      if (act.style.getPropertyValue('--x360-tail') !== tail) act.style.setProperty('--x360-tail', tail);
+    }
+    if (prev) {
+      // Las filas comparten 2u de borde y los separadores no ocupan espacio.
+      const head = `calc(${idx} * var(--sys-step) + 2 * var(--u))`;
+      if (prev.style.getPropertyValue('--x360-head') !== head) prev.style.setProperty('--x360-head', head);
+    }
+  }
+  function sysListScroll(it) {
+    if (root?.dataset.blade !== '4' || root.hasAttribute('data-x360-off')) return false;
+    const row = it.closest?.('#Main [role="tab"][data-x360-cat]');
+    const list = row?.parentElement;
+    if (!list?.matches(S('.PagedSettingsDialog_PageList'))) return false;
+    const rows = [...list.querySelectorAll(':scope > [role="tab"]')], i = rows.indexOf(row);
+    if (i < 0) return false;
+    const step = snapPx((rows[1] || rows[0]).getBoundingClientRect().top - rows[0].getBoundingClientRect().top);
+    if (!step) return false;
+    const h = list.getBoundingClientRect().height;
+    const gap = snapPx(17 * innerHeight / 770);
+    const slots = Math.max(1, Math.round(h / step)), initial = Math.max(1, Math.floor((h - gap + .1) / step));
+    const first = Number(list.dataset.x360First) || 0;
+    const next = Math.max(0,Math.min(i,Math.max(0,rows.length-slots),Math.max(first,i-slots+1)));
+    const atStart = next === 0 && (i === 0 || (i < initial && list.dataset.x360First !== '0' && !first));
+    const mode = atStart ? 'start' : String(next);
+    const shift = atStart ? 'var(--sys-start)' : (-next * step) + 'px';
+    if (mode !== list.dataset.x360First || list.style.getPropertyValue('--sys-shift') !== shift) {
+      list.dataset.x360First = mode;
+      list.style.setProperty('--sys-shift',shift);
+      list.style.setProperty('--sys-top', atStart ? 'var(--sys-start)' : '0px');
+    }
+    return true;
+  }
+  let sysWheel = 0;
+  document.addEventListener('wheel', e => {
+    if (!e.deltaY || root?.dataset.blade !== '4' || root.hasAttribute('data-x360-off')) return;
+    const list = e.target.closest?.(S('#Main .PagedSettingsDialog_PageList'));
+    if (!list) return;
+    const rows = [...list.querySelectorAll(':scope > [role="tab"]')];
+    if (!rows.length) return;
+    e.preventDefault();
+    const t = performance.now();
+    if (t - sysWheel < 60) return;
+    sysWheel = t;
+    const at = rows.findIndex(r => r.matches('.gpfocus,:focus'));
+    const i = at >= 0 ? at : Math.max(0,rows.findIndex(r => r.getAttribute('aria-selected') === 'true'));
+    const row = rows[Math.max(0,Math.min(rows.length-1,i+Math.sign(e.deltaY)))];
+    list.setAttribute('data-x360-sys-nohover', '');
+    row.focus({preventScroll:true}); sysListScroll(row);
+    if (row !== rows[i] && row.dataset.x360Cat !== 'Shortcuts' && !row.id.endsWith(SET_SC_ROUTE)) row.click();
+  }, {capture:true,passive:false});
+  window.addEventListener('vgp_onbuttondown', e => {
+    const b = e.detail?.button;
+    if ((b !== 9 && b !== 10) || root?.dataset.blade !== '4' || root.hasAttribute('data-x360-off')) return;
+    const list = e.target?.closest?.(S('#Main .PagedSettingsDialog_PageList'));
+    if (!list) return;
+    list.setAttribute('data-x360-sys-nohover', '');
+  }, true);
+  document.addEventListener('focusin', e => {
+    if (e.target.closest?.('[data-x360-cat]')) sysListScroll(e.target);
+  }, true);
+  if (!Element.prototype.scrollIntoView.x360) {
+    const sivOrig = Element.prototype.scrollIntoView; let sivLast = 0;
+    const siv = function (o) {
+      try {
+        if (o && typeof o === 'object' && o.behavior === 'smooth' && root && !root.hasAttribute('data-x360-off') && this.closest?.('#Main')) {
+          const now = performance.now(), fast = now - sivLast < 300; sivLast = now;
+          if (fast) o = { ...o, behavior: 'auto', block: 'nearest' }; // 'auto' = sin animación ('instant' tira error en el Chromium de Steam)
+        }
+        if (this.closest?.('#Main [data-xp]') && this.closest?.(S('.ScreenshotList'))) return;
+        if (this.closest?.('#Main :is(.x360-played .xp-row,.xa-games,.xa-grid,.xm-list,.xf-list)') && !root?.hasAttribute('data-x360-off')) return;
+        if (sysListScroll(this, o)) return;
+      } catch (err) { anotar('04-iconos-y-system', err); }
+      return sivOrig.call(this, o);
+    };
+    siv.x360 = true; Element.prototype.scrollIntoView = siv;
+  }
+  const SYS_ICOS = [
+    ['M11.25 5.625C11.909', 'ico_32x_controller.png'], // mando conectado (Controller)
+    ['M33 19.9286H3L7.35714 6H28', 'ico_32x_HD.png'],   // disco (Storage)
+    ['M18 3L22.77 13.03L33.77 14', 'sys-star.png'],     // disco principal (Star, shrdres)
+    ['M18 3C15.0333 3 12.1332 3.', 'sys-info.png'],     // información (ico_32x_info_black, dvd)
+    ['M17.98 26.54L3.20996 11.77', 'sys-arrow.svg'],    // flecha de ordenar (Arrow_Down de dashcomm, en vector)
+    ['M5.14541 6.89977L10.0063', 'sys-arrow.svg'],      // desplegar (Notifications)
+    ['M34 10H2V6H34V10Z', 'sys-sort.png'],              // rayas de ordenar (mediaInOrderPlayback de la Guía, hud.xex)
+    ['M33 15.62V20.38L29.05', 'sys-workshop.svg'],
+    ['M7.3934 28.6067C13.2513', 'sys-shaders.svg'],
+    ['M12 4L4 12V32H32V4H12Z', 'ico_32x_MU.png'], // capturas, unidad de memoria 6717
+    ['M18 33C26.2843 33 33 26.', 'sys-clock.svg'],      // reloj (última vez jugado, Storage)
+    ['M12.9,6.2c', 'ico_32x_controller.png'], ['M31.5,9.6c', 'ico_32x_controller.png'], // juegos (Storage)
+    ['M31.4096 7H1V23.5601', 'ico_32x_PC.png'],          // teclado y mouse (Storage)
+    ['M33.8284 4.82849', 'ico_32x_PC.png'],              // sin dispositivos (Remote Play)
+    ['M11.73 23C9.35238', 'ico_32x_Buddies.png'],        // familia (Family)
+    ['M20.6737 18.9768', 'ico_32x_Zone_Family.png'],     // adulto y niño (Family)
+    ['M6.66665 21.2376', 'sys-disc.png'],                // código de producto / CD (Library; ico_96x_DVD)
+    ['M18 4L23 9H13L18 4Z', 'ico_32x_TitleMenu.png'],    // tema del teclado (Keyboard)
+    ['M22.5 27C22.5 33.2132', 'sys-nintendo.png'],       // Use Nintendo Button Layout
+    ['M21.0909 7.09091C21.0909 9.90254', 'sys-glyphs.png'], // Universal Face Button Glyphs
+  ];
+  function sysIcons() {
+    if (root?.dataset.blade !== '4') return;
+    // Steam incluye el nombre de archivo completo. Mantener la ruta de reproducción y cambiar solo el rótulo.
+    for (const movie of document.querySelectorAll(S('#Main .StartupMovieOption[aria-labelledby]'))) {
+      const label = document.getElementById(movie.getAttribute('aria-labelledby'));
+      if (label?.textContent === 'Xbox 360 (2005).webm') setTxt(label, 'Xbox 360');
+    }
+    for (const s of document.querySelectorAll(S('#Main .PagedSettingDialog_ContentColumn svg'))) {
+      if (s.__x360Checked) continue;
+      const ps = [...s.querySelectorAll('path')], d0 = ps[0]?.getAttribute('d') || '';
+      let ico = '';
+      if (ps.length === 4 && /^M3 33H/.test(d0)) ico = 'net-' + ps.filter(p => parseFloat(p.getAttribute('fill-opacity') ?? '1') > .9).length + '.png';
+      else ico = SYS_ICOS.find(([k]) => d0.startsWith(k))?.[1] || '';
+      if (ico === 'sys-info.png' && s.closest(S('.AppInfoItem'))) ico = 'qg-help.svg'; // DLC, versión clara
+      if (!ico.startsWith('net-')) s.__x360Checked = true;
+      if (!ico) continue;
+      if (s.dataset.x360Ico === ico) continue;
+      s.dataset.x360Ico = ico; s.style.setProperty('--x360-ico', `url("${BASE}imagenes/360/${ico}")`);
+    }
+  }
+  // System: cada sección de la lista con su nombre (data-x360-cat) para ponerle el ícono de la 360 (blades.css "System como la 360")
+  // El nombre sale del final del id de la fila ("...«r5u»/settings/internet"), que es igual en todos los idiomas de Steam
+  const SYS_CATS = { system: 'System', internet: 'Internet', storage: 'Storage', display: 'Display', power: 'Power', audio: 'Audio',
+    controller: 'Controller', keyboard: 'Keyboard', customization: 'Customization', accessibility: 'Accessibility',
+    notifications: 'Notifications', friends: 'Friends & Chat', downloads: 'Downloads', cloud: 'Cloud', ingame: 'In Game',
+    family: 'Family', remoteplay: 'Remote Play', ingamevoice: 'In-Game Voice', gamerecording: 'Game Recording', home: 'Home',
+    library: 'Library', store: 'Store', interface: 'Interface', 'x360-shortcuts': 'Shortcuts' };
+  let sysCatsT = 0, sysFrame = 0;
+  function sysCats() {
+    for (const it of document.querySelectorAll(S('#Main .PagedSettingsDialog_PageListItem:not([data-x360-cat])')))
+      it.setAttribute('data-x360-cat', SYS_CATS[it.id.match(/\/settings\/([\w-]+)/)?.[1]] || (it.textContent || '').trim());
+    // línea del borde de la elegida hasta la última fila (y se desvanece: blades.css "tanda del 2026-12-11"); medir 6000u
+    // dejaba scrollear la lista sin fin
+    if (root?.dataset.blade !== '4') { root?.removeAttribute('data-x360-syslist'); return; }
+    // la marca va ANTES de esperar: sube la pantalla 8 puntos, y puesta al terminar el texto saltaba ya a la vista (2026-12-27)
+    const items = document.querySelectorAll(S('#Main .PagedSettingsDialog_PageListItem'));
+    if (root.hasAttribute('data-x360-syslist') !== (items.length > 0)) root.toggleAttribute('data-x360-syslist', items.length > 0);
+    const act = [...items].find(e => e.matches(S('.Active')));
+    if (act) sysPrev(act.parentElement);
+    // mientras se mueven las blades no se mide (trababa el cambio con LT/RT): se hace apenas terminan
+    if (animBusy()) { clearTimeout(sysCatsT); sysCatsT = setTimeout(sysCats, animBusyUntil - performance.now() + 20); return; }
+    const focus = [...items].find(it => it.matches('.gpfocus,:focus'));
+    if (focus || act) sysListScroll(focus || act);
+    // nombres largos ("Game Recording") se salían de la fila: se achica la letra de ese nombre lo justo (cacheado por tamaño de ventana)
+    const fitKey = innerWidth + 'x' + innerHeight;
+    let rg = null;
+    for (const it of items) {
+      const t = it.querySelector(S('.PageListItem_Title')); if (!t || t.__x360FitKey === fitKey || !t.offsetWidth) continue;
+      if (!rg) rg = document.createRange();
+      rg.selectNodeContents(t); const tr = rg.getBoundingClientRect();
+      const room = it.getBoundingClientRect().right - 12 * (innerHeight / 770) - tr.left;
+      const w = tr.width / (parseFloat(t.dataset.x360Fit) || 1); // ancho con la letra entera
+      const k = w > room ? Math.floor(room / w * 1000) / 1000 : 1;
+      t.__x360FitKey = fitKey;
+      if ((parseFloat(t.dataset.x360Fit) || 1) === k) continue;
+      t.dataset.x360Fit = k;
+      if (k < 1) t.style.setProperty('font-size', `calc(26.1 * var(--u) * ${k})`); else t.style.removeProperty('font-size');
+    }
+  }

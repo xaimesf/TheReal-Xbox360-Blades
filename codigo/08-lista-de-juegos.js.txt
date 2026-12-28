@@ -1,0 +1,502 @@
+  // Games Library: la lista de juegos y el panel de datos (gpUpdate, glApps, glImg).
+  // Steam Input usa otra ruta, pero mantiene el nivel de la ficha del juego.
+  const DETAIL_PAGES = /^\/(?:library\/app\/|app\/\d+\/controllerconfigurator(?:\/|$))/;
+  // Games como "My Games" de la 360: lista de juegos (ícono + nombre, el elegido más alto) y panel con datos a la derecha.
+  // La grilla de Steam sigue ahí, en una sola columna e invisible (blades.css): ella maneja el mando, A, opciones, LB/RB
+  // y el orden; arriba/abajo recorre los juegos en el mismo orden que su lista (appOverviews). Esto solo dibuja lo que
+  // Steam tiene elegido. Se actualiza con focusin y desde sync() (cambio de pestaña), nada por cuadro.
+  const GAMELIB = /^\/library(\/(?!home\b|app\b|downloads\b)[^?]*)?\/?$/;
+  const GL_ROWS = 7;
+  let glLastMove = 0;
+  let glList = null, glInfo = null, glKey = '', glRetry = 0, glStart = 0, glListId = '', glAchKey = '', glAchTries = 0, glRecheckTimer = 0, glRecheckKey = '', glRecheckN = 0;
+  function fiberFind(el, test, max = 14) {
+    const key = el && Object.keys(el).find(k => k.startsWith('__reactFiber'));
+    let f = key && el[key];
+    for (let i = 0; i < max && f; i++, f = f.return) { const v = test(f.memoizedProps); if (v) return v; }
+    return null;
+  }
+  const glPlay = m => !m ? 'Never played' : m < 60 ? m + (m === 1 ? ' minute' : ' minutes') : (m / 60).toFixed(1) + ' hours';
+  function glLast(t) {
+    if (!t) return 'Never';
+    const d = new Date(t * 1000);
+    const opts = d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' };
+    return d.toLocaleDateString('en-US', opts);
+  }
+  // Solo iconos. Las cápsulas y las cabeceras no son sustitutos de un icono.
+  const GL_NOICON = BASE+'imagenes/360/ico_64x_Controller.png';
+  function glImgList(ov) {
+    try {
+      const icon = (window.opener || window).appStore.GetIconURLForApp(ov);
+      if (typeof icon === 'string' && icon) return [icon];
+    } catch (err) { anotar('glImgList', err); }
+    return [];
+  }
+  function glImg(img, ov) {
+    // si nada carga (ej. Spacewar: Steam no tiene ninguna imagen), un control genérico en vez del hueco vacío
+    const list = glImgList(ov).concat(GL_NOICON);
+    img.dataset.want = list[0] || '';
+    // mientras carga, escondida: si no, el <img> sigue mostrando el ícono del juego anterior (se veía mal puesto).
+    // tok: un error o carga atrasada de una imagen vieja no toca la nueva
+    const tok = img.glTok = (img.glTok || 0) + 1;
+    let n = 0;
+    img.style.visibility = 'hidden';
+    img.onload = () => {
+      if (img.glTok !== tok) return;
+      if (img.naturalWidth !== img.naturalHeight && list[n] !== GL_NOICON) { img.src = list[++n]; return; }
+      img.style.visibility = '';
+    };
+    img.onerror = () => { if (img.glTok !== tok) return; if (++n < list.length) img.src = list[n]; else img.removeAttribute('src'); };
+    if (!list.length) { img.removeAttribute('src'); return; }
+    img.src = list[0];
+    if (img.complete && img.naturalWidth && img.naturalWidth === img.naturalHeight) img.style.visibility = '';
+  }
+  // (2026-12-18) juegos agregados a mano: Steam guarda su ícono adentro (icon_data) pero lo lee del disco recién cuando
+  // alguien lo pide (GetIconURLForApp lo pide y devuelve vacío), y los entrega de a uno: ~15 s para 40 juegos. Por eso
+  // salía el control en Games Library / Played Games. Se piden todos apenas arranca el tema: al abrir una lista ya están.
+  function glPedirIconos(intento = 0) {
+    const W = window.opener || window;
+    const apps = W.collectionStore?.allAppsCollection?.allApps;
+    if (!apps?.length) { if (intento < 30) setTimeout(() => glPedirIconos(intento + 1), 1000); return; }
+    for (const o of apps) {
+      try { if (o.app_type === 1073741824 && o.icon_data === undefined) W.SteamClient.Apps.RequestIconDataForApp(o.appid); } catch (err) { anotar('glPedirIconos', err); }
+    }
+  }
+  setTimeout(() => glPedirIconos(), 0);
+  // los íconos vienen de internet (shared.steamstatic.com): se piden antes de que aparezcan las filas
+  const glPre = new Map();
+  function glPreload(apps, from, to) {
+    const AS = (window.opener || window).appStore;
+    for (let i = Math.max(0, from); i < Math.min(apps.length, to); i++) {
+      let u = '';
+      try { u = AS.GetIconURLForApp(apps[i]); } catch (err) { anotar('glPreload', err); }
+      if (!u || glPre.has(u)) continue;
+      const im = new Image(); im.decoding = 'async'; im.src = u;
+      glPre.set(u, im);
+      if (glPre.size > 400) glPre.delete(glPre.keys().next().value);
+    }
+  }
+  // El espacio del nombre varía mientras se agranda la portada. Medir el
+  // título en em una vez y dejar que CSS lo ajuste sin consultar el layout.
+  const glMeasure = document.createElement('canvas').getContext('2d');
+  const glWidths = new Map();
+  function glTitle(label, name) {
+    setTxt(label.firstElementChild, name);
+    if (!name || !glMeasure) return;
+    let widths = glWidths.get(name);
+    if (!widths) {
+      glMeasure.font = '100px "NXE Convection", "Segoe UI", sans-serif';
+      glMeasure.letterSpacing = '2px';
+      const width = s => glMeasure.measureText(s).width / 100;
+      const one = width(name);
+      let two = one;
+      // El corte óptimo deja las dos líneas lo más parejas posible.
+      for (const space of name.matchAll(/\s+/g)) {
+        const i = space.index;
+        two = Math.min(two, Math.max(width(name.slice(0,i)), width(name.slice(i + space[0].length))));
+      }
+      widths = [one + 0.12, two + 0.12];
+      glWidths.set(name, widths);
+    }
+    label.style.setProperty('--gl-one', widths[0]);
+    label.style.setProperty('--gl-two', widths[1]);
+  }
+  document.fonts?.addEventListener('loadingdone', () => {
+    glWidths.clear();
+    glList?.querySelectorAll('.gl-label').forEach(label => glTitle(label, label.textContent));
+  });
+  function glEnsure() {
+    const make = (id, html) => {
+      let e = document.getElementById(id);
+      if (!e) { e = document.createElement('div'); e.id = id; e.setAttribute('aria-hidden', 'true'); e.innerHTML = html; }
+      if (e.parentElement !== root) root.append(e);
+      return e;
+    };
+    // filas fijas (no se rehacen): así la elegida crece y la anterior se achica con la transición de CSS
+    glList = make('x360-gamelist', '<div class="gl-items">' + '<div class="gl-row"><i class="gl-hi"></i><img alt=""><span class="gl-label"><em></em></span><i class="x360-shine" aria-hidden="true"></i></div>'.repeat(GL_ROWS) +
+      '<div class="gl-tail"></div><i class="gl-edge gl-ea"></i><i class="gl-edge gl-eb"></i></div><div class="gl-count"></div>');
+    if (!glList.dataset.wired) {
+      glList.dataset.wired = '1';
+      // el borde derecho (.gl-ea y .gl-eb) sigue a la elegida en cada cuadro: el ResizeObserver avisa mientras las filas
+      // cambian de alto (transición de .2s), antes de pintar, así que nunca se ve corrido
+      const ro = new ResizeObserver(glEdges);
+      glList.querySelectorAll('.gl-row').forEach(r => ro.observe(r));
+      ro.observe(glList.querySelector('.gl-items'));
+      glList.querySelectorAll('.gl-row').forEach(row => row.addEventListener('click', () => {
+        if (row.dataset.appid) try { instance()?.Navigate('/library/app/' + row.dataset.appid); } catch (err) { anotar('glEnsure', err); }
+      }));
+      // mouse: pasar por arriba elige el juego (solo si el mouse se movió de verdad: al elegir, las filas cambian de alto y
+      // la que queda debajo del puntero cambia sola; sin este control se elegirían una tras otra) y la rueda baja/sube de a uno
+      glList.addEventListener('mousemove', e => {
+        if (!e.movementX && !e.movementY) return;
+        const row = e.target.closest?.('.gl-row');
+        if (row?.dataset.appid && !row.hasAttribute('data-sel')) glSelectApp(+row.dataset.appid);
+      });
+      let wheelAt = 0;
+      glList.addEventListener('wheel', e => {
+        e.preventDefault();
+        const now = performance.now();
+        if (!e.deltaY || now - wheelAt < 70) return;
+        wheelAt = now;
+        glPress(e.deltaY > 0 ? 10 : 9, 1);
+      }, { passive: false });
+    }
+    glInfo = make('x360-gameinfo', '<div class="gi-sec gi-type"></div><div class="gi-game"><img alt=""><span></span></div>' +
+      '<div class="gi-sec gi-details">Details</div><div class="gi-rows"><div><span>Play Time</span><b data-k="play"></b></div><div><span>Last Played</span><b data-k="last"></b></div></div>' +
+      '<div class="gi-sec gi-achsec">Achievements</div><div class="gi-rows gi-ach"><div><span>Unlocked</span><b data-k="ach"></b></div><div class="gi-bar"><i></i></div></div>');
+  }
+  // Presiona arriba/abajo del mando (de a uno, sin "mantener"): así se mueve la lista igual que con el mando
+  let glPressUntil = 0;
+  // source: 1 = mando, 2 = teclado (con 2 la barra de abajo pasaba a mostrar teclas aunque se usara el mando). Sin source se
+  // usa el último que usó Steam (el del mouse cuenta como teclado).
+  function glPress(button, times, source) {
+    const F = (window.opener || window).FocusNavController;
+    if (source !== 1 && source !== 2) { let t; try { t = F.m_navigationSource?.Value?.eActivationSourceType; } catch (err) { anotar('glPress', err); } source = t === 1 ? 1 : 2; }
+    glPressUntil = performance.now() + times * 20 + 40;
+    for (let i = 0; i < times; i++) {
+      setTimeout(() => {
+        try {
+          F.DispatchVirtualGamepad('vgp_onbuttondown', { button, source, is_repeat: false });
+          setTimeout(() => F.DispatchVirtualGamepad('vgp_onbuttonup', { button, source }), 8);
+        } catch (err) { anotar('glPress', err); }
+      }, i * 20);
+    }
+  }
+  // elegir un juego de la lista con el mouse: foco en su caja de la grilla de Steam (si está dibujada) o, si no, los
+  // pasos que faltan hasta él
+  // juegos en el ORDEN EN QUE STEAM LOS MUESTRA: appOverviews llega siempre alfabético y Steam lo ordena después según
+  // "Sort By" (ej. Last Played, en secciones por mes); la lista tiene que seguir ese orden (si no, arriba/abajo no coincidía)
+  function glApps(grid) {
+    try {
+      const k = Object.keys(grid).find(k => k.startsWith('__reactFiber'));
+      let f = grid[k]?.child, d = 0;
+      while (f && !f.memoizedProps?.childSections && d++ < 8) f = f.child;
+      const cs = f?.memoizedProps?.childSections;
+      if (cs?.length) {
+        const out = [];
+        for (const s of cs) for (const c of (Array.isArray(s.children) ? s.children : [])) { const o = c?.m_overview || c; if (o?.appid) out.push(o); }
+        if (out.length) return out;
+      }
+    } catch (err) { anotar('glApps', err); }
+    return fiberFind(grid, p => p?.appOverviews, 10);
+  }
+  function glSelectApp(appid) {
+    const grid = glGrid();
+    if (!grid) return;
+    const box = [...grid.querySelectorAll(S('.LibraryItemBox'))].find(b => fiberFind(b, p => p?.app?.appid) === appid);
+    if (box) { box.focus(); return; }
+    if (performance.now() < glPressUntil) return; // todavía se están dando los pasos de antes
+    const apps = glApps(grid);
+    const cur = fiberFind(document.activeElement, p => p?.app?.appid);
+    const a = apps?.findIndex(o => o.appid === cur), b = apps?.findIndex(o => o.appid === appid);
+    if (a >= 0 && b >= 0 && a !== b) glPress(b > a ? 10 : 9, Math.min(Math.abs(b - a), 8));
+  }
+  // Mantener arriba/abajo en la lista: Steam usa las repeticiones para su desplazamiento rápido (salta de a letras). Se
+  // cambian por presiones sueltas: baja/sube de a un juego, con la animación de la lista, como en Achievements.
+  let glRepeatAt = 0;
+  window.addEventListener('vgp_onbuttondown', event => {
+    const d = event.detail || {};
+    if ((d.button !== 9 && d.button !== 10) || !d.is_repeat) return;
+    if (!event.target?.closest?.(S('#Main .GamepadLibrary .GridWithControls'))) return;
+    event.stopPropagation();
+    const now = performance.now();
+    if (now - glRepeatAt < 60) return;
+    glRepeatAt = now;
+    glPress(d.button, 1, d.source);
+  }, true);
+  // Played Games y System: el mismo ritmo máximo al mantener (Steam no hace dos sonidos a menos de ~65 ms uno del otro)
+  let listRepeatAt = 0;
+  window.addEventListener('vgp_onbuttondown', event => {
+    const d = event.detail || {};
+    if ((d.button !== 9 && d.button !== 10) || !d.is_repeat) return;
+    if (!event.target?.closest?.(S('#Main .x360-played .xp-list, .BasicUiRoot[data-blade="4"] #Main .PagedSettingsDialog_PageList'))) return;
+    const now = performance.now();
+    // System: no se pasa a la siguiente hasta que se ve el contenido de esta (si no, quedaba una sección elegida y otra a la derecha)
+    let tope = 75;
+    try {
+      const W = hubW(), A = W.SteamUIStore.GamepadUIAudio;
+      // Steam no hace sonar un paso si todavía no terminó con el sonido del anterior (se atrasa cuando la página es pesada)
+      if (A.m_bCanPlaySound === false || A.m_pendingSoundHandle != null) tope = 160;
+      if (root?.dataset.blade === '4' && W.__x360SysOpen) tope = 400;
+    } catch (err) { anotar('08-lista-de-juegos', err); }
+    if (now - listRepeatAt < tope) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    listRepeatAt = now;
+  }, true);
+  // Borde derecho de la lista en dos piezas continuas: .gl-ea de arriba hasta la elegida y .gl-eb desde abajo de la
+  // elegida hasta el final (blades.css: data-edges="ab"; "b" si la elegida es la primera; "n" sin elegida, una sola pieza)
+  function glEdges() {
+    const items = glList?.querySelector('.gl-items');
+    if (!items) return;
+    const ea = items.querySelector('.gl-ea'), eb = items.querySelector('.gl-eb');
+    const sel = items.querySelector('.gl-row[data-sel]:not([hidden])');
+    const ir = items.getBoundingClientRect();
+    if (!ir.height) return;
+    if (!sel) { if (items.getAttribute('data-edges') !== 'n') items.setAttribute('data-edges', 'n'); eb.style.top = '0px'; return; }
+    // en px de la lista sin transformar (la entrada del blade la mueve con transform)
+    const k = items.offsetHeight / ir.height, sr = sel.getBoundingClientRect();
+    const top = (sr.top - ir.top) * k, bot = (sr.bottom - ir.top) * k, mode = top > 1 ? 'ab' : 'b';
+    if (items.getAttribute('data-edges') !== mode) items.setAttribute('data-edges', mode);
+    ea.style.height = top + 'px'; eb.style.top = bot + 'px';
+  }
+  // el ResizeObserver de las filas ya acomoda el borde cada vez que cambian de alto (después del cálculo de diseño, sin
+  // costo extra); esto es solo un repaso cuando terminó la transición, por si algo se movió sin cambiar de tamaño
+  let glEdgesTimer = 0;
+  function glEdgesSoon() {
+    clearTimeout(glEdgesTimer);
+    glEdgesTimer = setTimeout(() => { try { glEdges(); } catch (err) { anotar('glEdgesSoon', err); } }, 260);
+  }
+  function gpUpdate(force) {
+    if (!root) return;
+    // Filtros toma el foco de la grilla. Conservar las filas y la ficha hasta
+    // que se cierre la guía y Steam devuelva la lista ya filtrada.
+    if (root.hasAttribute('data-x360-list') && document.querySelector(S('.GamepadDialogOverlay .CompatFilterDialog'))) return;
+    const H = window.opener || window;
+    // al cambiar de pestaña Steam tiene las dos un rato (la que entra va PRIMERO): se usa la grilla de la que entra; si
+    // la que entra no tiene grilla (ej. Collections), no hay lista aunque la vieja siga en pantalla saliendo
+    const grid = root.hasAttribute('data-x360-gamelib') && glGrid();
+    const apps = grid && glApps(grid);
+    if (!apps?.length) { if (root.hasAttribute('data-x360-list')) root.removeAttribute('data-x360-list'); glKey = ''; return; }
+    if (!root.hasAttribute('data-x360-list')) root.setAttribute('data-x360-list', '');
+    glEnsure();
+    const listId = (grid.closest('[role="tabpanel"]')?.id || '') + ':' + apps.length + ':' + apps[0].appid;
+    const focusId = grid.contains(document.activeElement) && fiberFind(document.activeElement, p => p?.app?.appid);
+    const selectedId = glHold?.id || focusId;
+    let idx = selectedId ? apps.findIndex(o => o.appid === selectedId) : -1;
+    if (glHold && idx < 0) return; // esperar la lista de la pestaña de origen
+    // Mantener arriba/abajo: Steam pasa a su "desplazamiento rápido" (el foco queda en .FastScrollOverlay, que muestra una
+    // letra, y no hay juego elegido hasta soltar). La lista sigue esa letra: el primer juego que empieza con ella (es
+    // donde Steam deja el foco al soltar; medido). '#' o símbolos: el primero que no empieza con letra.
+    if (idx < 0) {
+      const ov = grid.querySelector(S('.FastScrollOverlay'));
+      const L = ov && ov.contains(document.activeElement) ? (ov.textContent || '').trim().toLowerCase() : '';
+      if (L) {
+        const first = o => ((o.sort_as || o.display_name || '').trim()[0] || '').toLowerCase();
+        idx = /^\p{L}$/u.test(L) ? apps.findIndex(o => first(o) === L) : apps.findIndex(o => !/\p{L}/u.test(first(o)));
+      }
+    }
+    // foco de paso por algo de la grilla que no es un juego (pasa al mantener apretado): no se toca nada (antes el panel
+    // saltaba un instante al primer juego)
+    if (idx < 0 && !force && glKey && glListId === listId && grid.contains(document.activeElement)) return;
+    // ventana de 7 filas como la 360: la elegida se mueve dentro y la lista solo corre al pasar el borde
+    const sameList = listId === glListId, oldStart = glStart;
+    if (!sameList) { glListId = listId; glStart = 0; }
+    if (glHold && glHold.slot >= 0) glStart = idx - glHold.slot;
+    const s = idx < 0 ? 0 : idx;
+    if (s < glStart) glStart = s; else if (s > glStart + GL_ROWS - 1) glStart = s - GL_ROWS + 1;
+    glStart = Math.max(0, Math.min(Math.max(0, apps.length - GL_ROWS), glStart));
+    const start = glStart;
+    // El foco del mando pasa a la pestaña aunque Steam deje activeElement
+    // en la carátula. Conservar el panel informativo, quitar sólo la selección.
+    const onTabs = !glHold && !!root.querySelector(S('#Main .GamepadLibrary .TabHeaderRowWrapper .Tab.gpfocus'));
+    const key = listId + ':' + start + ':' + idx + ':' + onTabs;
+    if (!force && key === glKey) return;
+    glKey = key;
+    // cada juego que ya estaba a la vista conserva su fila (y su ícono ya cargado): al correr la lista se mueven las filas
+    // y solo la que entra cambia de juego, en vez de cambiar los 7 íconos
+    const items = glList.querySelector('.gl-items'), tail = items.querySelector('.gl-tail');
+    const rows = [...items.querySelectorAll('.gl-row')];
+    // Al reciclar filas, cambiar de pestaña o repetir rápido, no arrastrar
+    // el crecimiento de la carátula anterior hasta la siguiente selección.
+    const prevRow = rows.findIndex(r => r.hasAttribute('data-sel'));
+    const nextRow = onTabs || idx < 0 ? -1 : idx - start;
+    if (prevRow !== nextRow || oldStart !== start || !sameList) {
+      const now = performance.now();
+      items.toggleAttribute('data-snap', !sameList || oldStart !== start ||
+        prevRow < 0 || nextRow < 0 || Math.abs(prevRow - nextRow) > 1 || now - glLastMove < 145);
+      glLastMove = now;
+    }
+    const want = apps.slice(start, start + GL_ROWS).map(o => String(o.appid));
+    const free = rows.filter(r => !want.includes(r.dataset.appid));
+    const order = want.map(id => rows.find(r => r.dataset.appid === id) || free.shift()).concat(free);
+    // se mueven las menos filas posibles (las que no están en la subsecuencia creciente más larga): las que no se mueven
+    // siguen con su transición de alto
+    const pos = order.map(r => rows.indexOf(r)), len = pos.map(() => 1), prev = pos.map(() => -1);
+    for (let i = 0; i < pos.length; i++) for (let j = 0; j < i; j++) if (pos[j] < pos[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+    const keep = new Set();
+    for (let i = len.indexOf(Math.max(...len)); i >= 0; i = prev[i]) keep.add(i);
+    for (let n = order.length - 1; n >= 0; n--) if (!keep.has(n)) items.insertBefore(order[n], order[n + 1] || tail);
+    order.forEach((row, n) => {
+      const o = apps[start + n];
+      if (n >= want.length || !o) { row.hidden = true; row.removeAttribute('data-sel'); delete row.dataset.appid; return; }
+      row.hidden = false;
+      if (row.dataset.appid !== String(o.appid)) {
+        row.dataset.appid = o.appid;
+        glImg(row.querySelector('img'), o);
+        glTitle(row.querySelector('.gl-label'), o.display_name || '');
+      } else if ((glImgList(o)[0] || GL_NOICON) !== row.querySelector('img').dataset.want) glImg(row.querySelector('img'), o);
+      row.toggleAttribute('data-sel', !onTabs && start + n === idx);
+    });
+    // el borde se acomoda en el próximo cuadro (leer posiciones acá, recién cambiadas las filas, forzaba otro cálculo de
+    // diseño en cada paso: era lo que más pesaba al bajar por la lista)
+    glEdgesSoon();
+    glPreload(apps, start - GL_ROWS, start + 2 * GL_ROWS);
+    setTxt(glList.querySelector('.gl-count'), idx < 0 ? '' : (idx + 1) + ' of ' + apps.length);
+    // panel: el juego elegido (si el foco está en las pestañas, el primero de la lista)
+    const sel = apps[idx < 0 ? 0 : idx];
+    setTxt(glInfo.querySelector('.gi-type'), sel.app_type === NON_STEAM ? 'Non-Steam Game' : isDemo(sel) ? 'Game Demo' : 'Game');
+    const gimg = glInfo.querySelector('.gi-game img');
+    if (gimg.dataset.appid !== String(sel.appid) || (glImgList(sel)[0] || GL_NOICON) !== gimg.dataset.want) { gimg.dataset.appid = sel.appid; glImg(gimg, sel); }
+    // juego agregado a mano cuyo ícono Steam todavía no cargó: se vuelve a mirar en 1,5s aunque no se mueva nada
+    // (máximo 4 veces por lugar de la lista, y solo si hace falta)
+    clearTimeout(glRecheckTimer);
+    if (glRecheckKey !== key) { glRecheckKey = key; glRecheckN = 0; }
+    const AS = H.appStore;
+    const lacking = apps.slice(start, start + GL_ROWS).some(o => { try { return o.app_type === NON_STEAM && !AS.GetIconURLForApp(o); } catch { return false; } });
+    if (lacking && glRecheckN++ < 14) glRecheckTimer = setTimeout(() => { if (glKey === key) try { gpUpdate(true); } catch (err) { anotar('gpUpdate', err); } }, 1500);
+    const name = glInfo.querySelector('.gi-game span');
+    name.classList.toggle('gi-name', sel.app_type === NON_STEAM);
+    setTxt(name, sel.app_type === NON_STEAM ? (sel.display_name || 'Non-Steam Game') :
+      (isDemo(sel) ? 'Trial Version' : 'Full Game') + '\n' + (sel.installed ? 'Play Now' : 'Install Game'));
+    setTxt(glInfo.querySelector('[data-k=play]'), glPlay(sel.minutes_playtime_forever));
+    setTxt(glInfo.querySelector('[data-k=last]'), glLast(sel.rt_last_time_played));
+    // logros: del caché de Steam. Si no están, se le piden a Steam recién cuando la selección se queda quieta (250ms):
+    // al mantener apretado no se pide uno por cada juego que pasa
+    const cache = H.appAchievementProgressCache;
+    let a = null;
+    try { a = cache.m_achievementProgress?.mapCache?.get(sel.appid); } catch (err) { anotar('gpUpdate', err); }
+    const has = !!a?.total;
+    if (!glInfo.querySelector('.gi-note')) {
+      const note = document.createElement('div'); note.className = 'gi-note';
+      glInfo.append(note, glInfo.querySelector('.gi-details'), glInfo.querySelector('.gi-rows'));
+    }
+    glInfo.querySelector('.gi-ach').style.display = has ? '' : 'none';
+    const note = glInfo.querySelector('.gi-note');
+    note.hidden = has;
+    setTxt(note, has ? '' : sel.app_type === NON_STEAM ? 'Steam achievements are unavailable for this game.' :
+      !a && glAchTries < 3 ? 'Checking achievements…' : 'No achievement data available.');
+    if (has) {
+      setTxt(glInfo.querySelector('[data-k=ach]'), a.unlocked + ' of ' + a.total);
+      glInfo.querySelector('.gi-bar i').style.width = Math.round(100 * a.unlocked / a.total) + '%';
+    }
+    clearTimeout(glRetry);
+    if (glAchKey !== key) { glAchKey = key; glAchTries = 0; }
+    if (!a && sel.app_type !== 1073741824 && glAchTries++ < 3) glRetry = setTimeout(() => {
+      if (glKey !== key) return;
+      try { cache.GetAchievementProgress(sel.appid); } catch (err) { anotar('gpUpdate', err); }
+      glRetry = setTimeout(() => { if (glKey === key) try { gpUpdate(true); } catch (err) { anotar('gpUpdate', err); } }, 1200);
+    }, 250);
+  }
+  document.addEventListener('focusin', () => requestAnimationFrame(() => { try { gpUpdate(); } catch (err) { anotar('08-lista-de-juegos', err); } }), true);
+  // Guardar el AppID de la ruta que se abrió, incluso si el clic llegó antes
+  // que el foco nativo. El índice sólo sirve para conservar la fila visible.
+  let glPrevPath = '', glBack = null, glHold = null;
+  let glUserAt = 0;
+  const glUser = () => {
+    glUserAt = performance.now();
+    if (glHold) {
+      glHold = null;
+      requestAnimationFrame(() => { try { gpUpdate(); } catch (err) { anotar('08-lista-de-juegos', err); } });
+    }
+  };
+  window.addEventListener('vgp_onbuttondown', glUser, true);
+  document.addEventListener('keydown', glUser, true);
+  document.addEventListener('wheel', glUser, true);
+  document.addEventListener('pointerdown', glUser, true);
+  document.addEventListener('pointermove', e => {
+    if ((e.movementX || e.movementY) && (!glHold || e.target.closest?.('#x360-gamelist .gl-row, #x360-library-tabs'))) glUser();
+  }, true);
+  function glTrackPath(path, gamelib) {
+    const m = /^\/library\/app\/(\d+)/.exec(path);
+    glHold = null;
+    if (m && GAMELIB.test(glPrevPath)) {
+      const rows = [...(glList?.querySelectorAll('.gl-row:not([hidden])') || [])];
+      const slot = rows.findIndex(row => row.dataset.appid === m[1]);
+      glBack = { id: +m[1], path: glPrevPath, slot };
+      ++libFocusGen;
+    } else if (gamelib && glBack && path === glBack.path) {
+      // Antes de gpUpdate: la biblioteca de Steam todavía puede apuntar a otro
+      // juego, a una pestaña o a una grilla que se está reconstruyendo.
+      clearTimeout(libFocusTimer);
+      ++libFocusGen;
+      const pending = glHold = glBack;
+      glBack = null;
+      requestAnimationFrame(() => glRestore(pending));
+    } else if (gamelib && !GAMELIB.test(glPrevPath) && !/^\/library\/app\//.test(glPrevPath)) {
+      glBack = null;
+      const t0 = performance.now(), gen = ++libFocusGen;
+      setTimeout(() => { try { glFocusFirst(t0, 0, gen); } catch (err) { anotar('glTrackPath', err); } }, 0);
+    } else if (!m && path !== '/library') glBack = null;
+    glPrevPath = path;
+  }
+  function glGrid() {
+    // Al volver de una ficha puede quedar su ContentWrapper por encima de la biblioteca.
+    if (currentPath() === '/library/tab/Collections') return null;
+    const lib = document.querySelector(S('#Main .GamepadLibrary'));
+    if (!lib) return null;
+    // Durante una inversión de sentido Steam aún puede tener el panel anterior
+    // en primer lugar. La pestaña activa identifica su propio panel.
+    if (currentPath().startsWith('/library/tab/')) {
+      const id = lib.querySelector(S('.TabHeaderRowWrapper [role="tab"][aria-selected="true"]'))?.getAttribute('aria-controls');
+      if (id) return document.getElementById(id)?.querySelector(S('.GridWithControls')) || null;
+    }
+    const w = lib.querySelector(S('.TabContents .ContentWrapper'));
+    return w ? w.querySelector(S('.GridWithControls')) || lib.querySelector(S('.GridWithControls.gpfocuswithin')) : lib.querySelector(S('.GridWithControls'));
+  }
+  // espera la grilla (hasta 1,5s); después de darle el foco, lo vigila 600ms por si Steam lo vuelve a mandar a las pestañas
+  function glFocusFirst(t0, done, gen) {
+    const myGen = gen === undefined ? libFocusGen : gen;
+    const now = performance.now();
+    if (myGen !== libFocusGen || now - t0 > 1500 || (done && now - done > 600) || (done && glUserAt > done) || !root?.hasAttribute('data-x360-gamelib')) return;
+    const grid = glGrid();
+    const apps = grid && glApps(grid);
+    if (grid && !apps?.length && now - t0 > 300) return; // pestaña sin lista de juegos (Collections)
+    if (apps?.length) {
+      const inGrid = grid.contains(document.activeElement);
+      const cur = inGrid ? fiberFind(document.activeElement, p => p?.app?.appid) : null;
+      if (done ? !inGrid : cur !== apps[0].appid) {
+        const box = [...grid.querySelectorAll(S('.LibraryItemBox'))].find(b => fiberFind(b, p => p?.app?.appid) === apps[0].appid);
+        if (box) { box.focus(); if (!done) done = now; }
+        else { try { grid.closest(S('.TabContentsScroll'))?.scrollTo(0, 0); } catch (err) { anotar('glFocusFirst', err); } } // el primero no está dibujado: arriba
+      } else if (!done) done = now;
+    }
+    setTimeout(() => { try { glFocusFirst(t0, done, myGen); } catch (err) { anotar('glFocusFirst', err); } }, 40);
+  }
+  // Steam sólo monta unas pocas portadas. Aproximar la posición en el
+  // contenido virtual y corregirla con los índices que efectivamente montó.
+  function glReveal(grid, apps, index, boxes) {
+    const sc = grid.closest(S('.TabContentsScroll'));
+    if (!sc || sc.scrollHeight <= sc.clientHeight) return;
+    let top = (index + .5) * sc.scrollHeight / apps.length - sc.clientHeight / 2;
+    if (boxes.length > 1) {
+      const first = boxes[0], last = boxes[boxes.length - 1];
+      const firstId = fiberFind(first, p => p?.app?.appid), lastId = fiberFind(last, p => p?.app?.appid);
+      const a = apps.findIndex(o => o.appid === firstId), b = apps.findIndex(o => o.appid === lastId);
+      const y = first.getBoundingClientRect().top;
+      const step = (last.getBoundingClientRect().top - y) / (b - a);
+      if (a >= 0 && b > a && step > 0 && Number.isFinite(step)) {
+        top = sc.scrollTop + y - sc.getBoundingClientRect().top + (index - a) * step + (first.offsetHeight - sc.clientHeight) / 2;
+      }
+    }
+    sc.scrollTo({ top: Math.max(0, Math.round(top)), behavior: 'instant' });
+  }
+  function glRestore(pending) {
+    if (glHold !== pending) return;
+    const now = performance.now();
+    if (currentPath() !== pending.path || !root?.hasAttribute('data-x360-gamelib')) { glHold = null; return; }
+    if (!document.hidden) {
+      pending.start ??= now;
+      try {
+        const grid = glGrid();
+        const cur = grid?.contains(document.activeElement) && fiberFind(document.activeElement, p => p?.app?.appid);
+        if (cur === pending.id) {
+          pending.stable ??= now;
+        } else {
+          pending.stable = null;
+          const apps = grid && glApps(grid);
+          const index = apps?.findIndex(o => o.appid === pending.id);
+          if (index >= 0) {
+            const boxes = [...grid.querySelectorAll(S('.LibraryItemBox'))];
+            const box = boxes.find(b => fiberFind(b, p => p?.app?.appid) === pending.id);
+            if (box) box.focus();
+            else glReveal(grid, apps, index, boxes);
+          }
+        }
+      } catch (err) { anotar('glRestore', err); }
+      // Contar desde que llegó el foco correcto, no desde el primer foco de paso.
+      if (now - pending.start > 3200 || (pending.stable && now - pending.stable > 850)) {
+        glHold = null;
+        try { gpUpdate(); } catch (err) { anotar('glRestore', err); }
+        return;
+      }
+    }
+    setTimeout(() => requestAnimationFrame(() => glRestore(pending)), 35);
+  }

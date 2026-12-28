@@ -125,7 +125,7 @@
     // son solo de 'gpfocuswithin' (Steam la cambia en todos los contenedores al mover el foco) no cambian colores: se ignoran.
     const pending = new Set();
     let flushQueued = false;
-    const flush = () => { flushQueued = false; const els = [...pending]; pending.clear(); for (const el of els) { try { recheck(el); } catch {  } } };
+    const flush = () => { flushQueued = false; const els = [...pending]; pending.clear(); for (const el of els) { try { recheck(el); } catch (err) { window.__x360?.anotar?.('pages', err); } } };
     const onlyWithin = (oldValue, el) => {
       const a = new Set((oldValue || '').split(/\s+/).filter(Boolean)), b = new Set(el.classList);
       for (const x of a) if (!b.has(x) && x !== 'gpfocuswithin') return false;
@@ -168,8 +168,8 @@
     clearInterval(timer);
     for (const [doc, observer] of watched) {
       observer.disconnect();
-      try { doc.removeEventListener('mouseover', onHover, true); } catch {  }
-      try { for (const el of doc.querySelectorAll('[data-x360-bg], [data-x360-fg], [data-x360-hover]')) { el.removeAttribute('data-x360-bg'); el.removeAttribute('data-x360-fg'); el.removeAttribute('data-x360-hover'); } } catch {  }
+      try { doc.removeEventListener('mouseover', onHover, true); } catch (err) { window.__x360?.anotar?.('pages', err); }
+      try { for (const el of doc.querySelectorAll('[data-x360-bg], [data-x360-fg], [data-x360-hover]')) { el.removeAttribute('data-x360-bg'); el.removeAttribute('data-x360-fg'); el.removeAttribute('data-x360-hover'); } } catch (err) { window.__x360?.anotar?.('pages', err); }
     }
     watched.clear();
   };

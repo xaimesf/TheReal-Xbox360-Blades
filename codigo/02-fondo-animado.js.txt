@@ -1,0 +1,311 @@
+  // Fondo de aros en movimiento (WebGL). Se dibuja en un hilo aparte: fondoAros, fondoProgram, fondoGrad, fondoDraw y fondoHilo se copian como texto al hilo, así que no pueden usar nada de afuera.
+  // BG_animation y BG_animation1 (dashuisk_skin). Solo aros concéntricos.
+  // La escena visible va de y=59.45 a 718.35. Sus barras cortan en 138.2 y 605.4.
+  /*FONDO360{*/
+  const FONDO_H = 658.9, FONDO_CY = 388.9;
+  // thing3 da la forma y los colores. De thing2 tomamos el tiempo y la
+  // distancia entre crestas, sin proyectar sus planos oblicuos sobre el panel.
+  function fondoAros(scene) {
+    const group = scene.ch.find(g => g.id === 'groupBackground1');
+    const ring = group.ch.find(n => n.id === 'thing3');
+    const grad = ring.Fill.Gradient, stops = grad.StopPos;
+    const track = group.tl.find(t => t.t === 'thing2');
+    const peak = track.props.indexOf('Fill.Gradient.StopPos[3]');
+    const first = track.k[0], last = track.k[track.k.length - 1];
+    const pitch = last[2][peak] - first[2][peak];
+    if (!(pitch > 0 && last[0] > first[0])) throw new Error('X360: invalid ring cycle');
+    return {
+      period: last[0] - first[0],
+      radii: [ring.Width * ring.Scale[0] / 2, ring.Height * ring.Scale[1] / 2],
+      wave: [pitch, stops[3], stops[2], stops[5]],
+      // thing3: la primera cresta es #EBEBEB96. Las dos exteriores (5 y 7) comparten #FFFFFFFF.
+      colors: [2,3,5].flatMap(i => fondoRGBA(grad.StopColor[i]).slice(0,3))
+    };
+  }
+  function fondoProgram(gl) {
+    const H = FONDO_H.toFixed(1), CY = FONDO_CY.toFixed(1);
+    // la tele muestra la escena agrandada: de alto entran FONDO_H unidades (de 770), centradas; de ancho lo que dé la pantalla
+    const view = 'vec2 uv=gl_FragCoord.xy/uRes;uv.y=1.-uv.y;vec2 s=vec2(560.+(uv.x-.5)*' + H + '*uRes.x/uRes.y,' + CY + '+(uv.y-.5)*' + H + ');';
+    // La fase recorre un período completo. El valor y la pendiente coinciden
+    // a ambos lados del ciclo. No hay cortes rectangulares ni ángulos en el centro.
+    const post = 'precision highp float;uniform vec2 uRes;uniform vec2 uRadii;uniform vec4 uWave;uniform vec3 uRings[3];uniform float uPhase,uScl;uniform vec3 uBk,uFr;uniform float uBkP[4],uFrP[4],uFrOp,uBkOp;uniform vec4 uBkC[4],uFrC[4];' +
+      'vec4 g4(float p[4],vec4 c[4],float t){vec4 r=c[0];for(int k=1;k<4;k++){if(t>p[k-1]){float f=p[k]>p[k-1]?clamp((t-p[k-1])/(p[k]-p[k-1]),0.,1.):1.;r=mix(c[k-1],c[k],f);}}return r;}' +
+      'vec3 ripple(vec2 rings){' +
+      'float r=length((rings-vec2(560.,371.8))/uRadii);' +
+      'float phase=(r-uWave.y)/uWave.x-uPhase;' +
+      'float crest=.5+.5*cos(6.28318530718*phase);' +
+      'float outer=smoothstep(uWave.y,uWave.w,r);' +
+      'vec3 peak=mix(uRings[1],uRings[2],outer);' +
+      'return mix(uRings[0],peak,crest*smoothstep(0.,uWave.z,r));' +
+      '}' +
+      'void main(){' + view +
+      // Al abrir una pantalla crece el fondo entero, también detrás de las bandas (Background de la escena). Agrandar solo
+      // el medio y mezclarlo con los anillos sin agrandar los cortaba junto a las bandas: se veían estirados (2026-12-21)
+      'vec2 center=vec2(560.,' + CY + ');' +
+      'vec3 col=ripple(center+(s-center)/uScl);' +
+      'col*=1.+.35*smoothstep(138.2,240.,s.y)*(1.-smoothstep(500.,605.4,s.y));' +
+      'vec3 q=vec3(s/vec2(1120.,770.)-.5,1.);vec4 bk=g4(uBkP,uBkC,dot(uBk,q))*uBkOp;col=col*(1.-bk.a)+bk.rgb*col;' +
+      'vec4 fr=g4(uFrP,uFrC,dot(uFr,q))*uFrOp;col=fr.rgb+col*(1.-fr.a);' +
+      // white_cover (dashmain: suma, 60 %, #EBEBEB de 0,2 arriba/abajo a 0,39 en el medio) y black_cover (abajo: negro hasta
+      // 0,39 desde y 439,5; arriba: multiplicar de 0,78 a 1 en los primeros 282). Están siempre en las blades (cuadros 0-708).
+      'float yy=clamp(s.y,0.,770.),t=1.-yy/770.;float wa=t<.502?mix(.196,.392,t/.502):mix(.392,.196,(t-.502)/.498);col=min(col+.6*.922*wa,1.);' +
+      'if(yy>=439.5)col*=1.-.392*clamp((yy-439.5)/330.-.52,0.,1.);if(yy<282.)col*=mix(.784,1.,yy/282.);' +
+      'col=min(col*mix(1.,1.2,smoothstep(630.,725.,yy)),1.);' +
+      'gl_FragColor=vec4(col,1.);}';
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+    const v = sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}');
+    const make = (src, names) => {
+      const f = sh(gl.FRAGMENT_SHADER, src);
+      if (!v || !f) return null;
+      const pr = gl.createProgram();
+      gl.attachShader(pr, v); gl.attachShader(pr, f); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+      const u = {}; for (const n of names) u[n] = gl.getUniformLocation(pr, n);
+      return { pr, u, loc: gl.getAttribLocation(pr, 'p') };
+    };
+    return make(post, ['uRes','uRadii','uWave','uRings','uPhase','uScl','uBk','uFr','uBkP','uFrP','uFrOp','uBkOp','uBkC','uFrC']);
+  }
+  // colores de XUI "#RRGGBBAA" -> [r,g,b,a] premultiplicado (los degradés se mezclan así, como en el visor)
+  const fondoRGBA = s => { const m = /^#?([0-9a-f]{8})$/i.exec(s || ''); if (!m) return [0, 0, 0, 0]; const n = parseInt(m[1], 16) >>> 0; const a = (n & 255) / 255; return [(n >>> 24 & 255) / 255 * a, (n >>> 16 & 255) / 255 * a, (n >>> 8 & 255) / 255 * a, a]; };
+  function fondoGrad(fig) {
+    const F = fig.Fill || {}, g = F.Gradient || {};
+    const solid = F.FillType !== 2 || !g.StopColor;
+    const cols = solid ? [F.FillColor, F.FillColor, F.FillColor, F.FillColor] : g.StopColor.slice(0, 4);
+    const pos = solid ? [0, 0, 0, 0] : g.StopPos.slice(0, 4);
+    const r = (F.Rotation || 0) * Math.PI / 180, SC = F.Scale || [1, 1, 1], T = F.Translation || [0, 0, 0];
+    // El Scale (1,5556 en x) de estos degradés no cambia el largo del degradé vertical (va en el eje de la figura, antes del
+    // giro). Probadas las 3 lecturas contra la foto de la 360 (Games): achicado (visor) la barra de abajo quedaba gris,
+    // estirado las barras quedaban tan claras como el centro; sin escala da los mismos números que la foto (2026-12-09)
+    void SC;
+    return { coef: [Math.cos(r), -Math.sin(r), T[0] + 0.5], pos, cols: cols.flatMap(fondoRGBA), op: fig.Opacity ?? 1 };
+  }
+  function fondoDraw(gl, P, rings, frame, color, w, h, scl = 1) {
+    const v = P.u;
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(P.pr); gl.enableVertexAttribArray(P.loc); gl.vertexAttribPointer(P.loc, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(v.uRes, w, h); gl.uniform1f(v.uScl, scl);
+    gl.uniform1f(v.uPhase, (frame % rings.period) / rings.period);
+    if (P.rings === rings && P.color === color) {
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return;
+    }
+    gl.uniform2fv(v.uRadii, rings.radii); gl.uniform4fv(v.uWave, rings.wave);
+    gl.uniform3fv(v.uRings, rings.colors);
+    const bk = fondoGrad(color.ch[0]), fr = fondoGrad(color.ch[1]);
+    gl.uniform3fv(v.uBk, bk.coef); gl.uniform1fv(v.uBkP, bk.pos); gl.uniform4fv(v.uBkC, bk.cols); gl.uniform1f(v.uBkOp, bk.op);
+    gl.uniform3fv(v.uFr, fr.coef); gl.uniform1fv(v.uFrP, fr.pos); gl.uniform4fv(v.uFrC, fr.cols); gl.uniform1f(v.uFrOp, fr.op);
+    P.rings = rings; P.color = color;
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  /*}FONDO360*/
+  const SWIRL_SCALE = 0.34;
+  const SWIRL_SPEED = 1;
+  let swirlCv = null, fondoHiloOn = false;
+  // El fondo se dibuja en un hilo aparte (worker + OffscreenCanvas): al abrir una pantalla Steam ocupa el suyo ~350 ms y el
+  // agrandado (1 -> 1,5) llegaba en dos saltos. Esta función corre adentro del worker (va como texto): no puede usar nada de
+  // afuera salvo las de FONDO360. Mensajes: {cv, rings} al empezar, {st} cuando cambia algo, {zoom} al abrir o cerrar.
+  function fondoHilo() {
+    let cv, gl, P, rings, st = { off: true }, raf = 0, last = 0, t = 0, scl = 1, z = null, dirty = true;
+    const paint = now => {
+      raf = 0;
+      if (st.off || !st.color) { last = 0; return; }
+      raf = requestAnimationFrame(paint);
+      // 30 cuadros por segundo quieto; todos los de la pantalla mientras se agranda o se achica
+      if (!z && !dirty && last && now - last < 31) return;
+      if (last) t += Math.min(now - last, 100) / 1000 * 60;
+      last = now; dirty = false;
+      if (z) {
+        z.t0 ??= now;
+        const k = Math.min(1, (now - z.t0) / z.ms);
+        scl = z.from + (z.to - z.from) * k;
+        if (k === 1) z = null;
+      }
+      if (cv.width !== st.w || cv.height !== st.h) { cv.width = st.w; cv.height = st.h; }
+      fondoDraw(gl, P, st.market ? rings.market : rings.blades, t, st.color, st.w, st.h, scl);
+    };
+    onmessage = ({ data: d }) => {
+      if (d.cv) {
+        cv = d.cv; rings = d.rings;
+        gl = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+        P = gl && fondoProgram(gl);
+        if (P) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        }
+        postMessage(P ? 'ok' : 'no');
+        return;
+      }
+      if (d.st) { st = d.st; dirty = true; }
+      if (d.zoom) { if (st.off) { scl = d.zoom.to; z = null; } else z = { from: scl, to: d.zoom.to, ms: d.zoom.ms }; dirty = true; }
+      if (P && !raf) raf = requestAnimationFrame(paint);
+    };
+  }
+  async function startSwirl(bg) {
+    let worker = null, cv = null;
+    try {
+      const { bg: scenes, color } = await (await fetch(BASE + 'fondos-360.json')).json();
+      const rings = { blades: fondoAros(scenes.blades), market: fondoAros(scenes.market) };
+      const src = `const FONDO_H=${FONDO_H},FONDO_CY=${FONDO_CY},fondoRGBA=${fondoRGBA};${fondoGrad}\n${fondoProgram}\n${fondoDraw}\n(${fondoHilo})();`;
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      worker = new Worker(url);
+      cv = document.createElement('canvas');
+      cv.className = 'x360-swirl';
+      cv.setAttribute('aria-hidden', 'true');
+      const size = () => [Math.max(1, Math.round(innerWidth * SWIRL_SCALE)), Math.max(1, Math.round(innerHeight * SWIRL_SCALE))];
+      [cv.width, cv.height] = size();
+      const off = cv.transferControlToOffscreen();
+      await new Promise((ok, no) => {
+        worker.onmessage = e => e.data === 'ok' ? ok() : no(new Error('sin WebGL'));
+        worker.onerror = e => no(new Error(e.message));
+        setTimeout(() => no(new Error('sin respuesta')), 4000);
+        worker.postMessage({ cv: off, rings }, [off]);
+      });
+      URL.revokeObjectURL(url);
+      bg.append(cv);
+      swirlCv = cv; fondoHiloOn = true;
+      const html = document.documentElement;
+      html.setAttribute('data-x360-swirl', ''); html.setAttribute('data-x360-hilo', '');
+      let sent = '', resto = '', espera = 0, target = 1;
+      // acá solo se mira qué cambió (blade, tamaño, tapado, abierto o cerrado) y se le avisa al hilo del fondo
+      const follow = () => {
+        if (swirlCv !== cv) { worker.terminate(); return; }
+        requestAnimationFrame(follow);
+        const blade = root?.dataset.blade, market = blade === '5', [w, h] = size();
+        const paused = document.hidden || !root || root.hasAttribute('data-x360-off') || root.hasAttribute('data-x360-blur');
+        const otro = w + '|' + h + '|' + paused, key = blade + '|' + otro;
+        if (key !== sent && sent && otro === resto && !paused && espera < 12 && (swState ? !swState.visto : espera < 1)) espera++;
+        else if (key !== sent) {
+          sent = key; resto = otro; espera = 0;
+          const fc = color[market ? '0' : blade] || null;
+          if (!paused) html.toggleAttribute('data-x360-fondo', !!fc);
+          worker.postMessage({ st: { off: paused, market, color: fc, w, h } });
+        }
+        // Background de la 1888: 30 cuadros en recta (NOpenFull / NCloseFull), a la par de las blades
+        const to = !root ? 1 : root.hasAttribute('data-x360-full') || root.hasAttribute('data-x360-l3') ? 1.5 : root.hasAttribute('data-x360-l2') ? 1.25 : 1;
+        if (to !== target) { target = to; worker.postMessage({ zoom: { to, ms: 30 * FR } }); }
+      };
+      requestAnimationFrame(follow);
+    } catch (e) {
+      console.warn('X360: fondo sin hilo aparte', e);
+      worker?.terminate(); cv?.remove(); fondoHiloOn = false;
+      startSwirlMain(bg);
+    }
+  }
+  // reserva: el mismo dibujo en el hilo de Steam (si no se pudo crear el worker)
+  function startSwirlMain(bg) {
+    const cv = document.createElement('canvas');
+    cv.className = 'x360-swirl';
+    cv.setAttribute('aria-hidden', 'true');
+    let gl = null;
+    try { gl = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'low-power' }); } catch (err) { anotar('startSwirlMain', err); }
+    if (!gl) return;
+    const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+    const fs = 'precision mediump float;uniform vec2 uRes;uniform float uT,uMode;uniform vec3 uLight,uDark;uniform sampler2D uTex;' +
+      'void main(){vec2 uv=gl_FragCoord.xy/uRes;uv.y=1.0-uv.y;' +
+      'if(uMode>0.5){float k=1.0+2.0*(1.0-smoothstep(0.10,0.125,uv.y))+2.0*smoothstep(0.835,0.86,uv.y);' +
+      'float w=(texture2D(uTex,uv).r-0.5)*2.0*k;float ad=max(0.0,-w)*0.42;float al=max(0.0,w)*0.3;' +
+      'vec3 c=uLight*al;float A=al;c=uDark*ad+c*(1.0-ad);A=ad+A*(1.0-ad);gl_FragColor=vec4(c,A);return;}' +
+      'vec2 q=(uv-vec2(.5,.474))*vec2(uRes.x/uRes.y*.7626,1.);float r=length(q);' +
+      'float w=cos(6.2831853*((r-.2471)/.3176-uT/7.5));float amp=.56*smoothstep(0.,.102,r);' +
+      'float ad=max(0.0,-w)*amp*0.42;float al=max(0.0,w)*amp*0.3;vec3 c=uLight*al;float A=al;c=uDark*ad+c*(1.0-ad);A=ad+A*(1.0-ad);' +
+      'gl_FragColor=vec4(c,A);}';
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+    const v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+    if (!v || !f) return;
+    const pr = gl.createProgram();
+    gl.attachShader(pr, v); gl.attachShader(pr, f); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const uRes = gl.getUniformLocation(pr, 'uRes'), uT = gl.getUniformLocation(pr, 'uT');
+    const uLight = gl.getUniformLocation(pr, 'uLight'), uDark = gl.getUniformLocation(pr, 'uDark');
+    const uMode = gl.getUniformLocation(pr, 'uMode');
+    gl.uniform1i(gl.getUniformLocation(pr, 'uTex'), 0);
+    // dibujo quieto del Marketplace (se carga por fetch: la imagen viene de otro origen y así WebGL la acepta)
+    let mpReady = false;
+    (async () => {
+      try {
+        const bmp = await createImageBitmap(await (await fetch(BASE + 'imagenes/360/mp-fondo.png')).blob());
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, bmp);
+        mpReady = true;
+      } catch (err) { anotar('startSwirlMain', err); }
+    })();
+    // el fondo de los archivos (fondoDraw), en todas las blades
+    const fondoP = fondoProgram(gl);
+    let fondos = null, fondoT = 0, fondoOpen = -1e9, fondoAbierto = false, fondoScl = 1;
+    (async () => {
+      try {
+        const {bg, color} = await (await fetch(BASE + 'fondos-360.json')).json();
+        fondos = {color, blades: fondoAros(bg.blades), market: fondoAros(bg.market)};
+      } catch (e) { console.warn('X360: fondo de reserva', e); }
+    })();
+    const hex = s => { const m = /^#?([0-9a-f]{6})$/i.exec((s || '').trim()); if (!m) return null; const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+    bg.append(cv);
+    swirlCv = cv;
+    document.documentElement.setAttribute('data-x360-swirl', '');
+    let t = 0, last = 0, key = '', still = '', drawnBlade = '';
+    const draw = now => {
+      requestAnimationFrame(draw);
+      const paused = document.hidden || !root || root.hasAttribute('data-x360-off') || root.hasAttribute('data-x360-blur');
+      if (paused) { last = 0; return; }
+      // Marketplace: quieto; se vuelve a dibujar solo si cambia el tamaño o los colores
+      // con fondos-360.json todo sale de los archivos (Marketplace también, animado); si no, el dibujo de antes
+      const fondoOk = !!(fondos && fondoP), mk = root.dataset.blade === '5';
+      const mp = !fondoOk && mpReady && mk;
+      if (!mp) still = '';
+      if (!mp && last && now - last < 31 && drawnBlade === root.dataset.blade && !root.hasAttribute('data-x360-l2run')) return;
+      drawnBlade = root.dataset.blade; // 30 cuadros por segundo: el movimiento es lento, alcanza y cuesta la mitad
+      if (!mp && last) { t += Math.min(now - last, 100) / 1000 * SWIRL_SPEED; fondoT += Math.min(now - last, 100) / 1000 * 60; }
+      last = mp ? 0 : now;
+      const w = Math.max(1, Math.round(innerWidth * SWIRL_SCALE)), h = Math.max(1, Math.round(innerHeight * SWIRL_SCALE));
+      if (mp && still === key + w + 'x' + h && key === root.dataset.blade) return;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); gl.useProgram(pr); gl.uniform2f(uRes, w, h); }
+      const fc = fondoOk ? fondos.color[mk ? '0' : root.dataset.blade] : null;
+      if (!!fc !== document.documentElement.hasAttribute('data-x360-fondo')) document.documentElement.toggleAttribute('data-x360-fondo', !!fc);
+      if (fc) {
+        // 60 cuadros de la escena por segundo (se dibuja a 30)
+        // el agrandado del fondo se lee solo con algo abierto (2do/3er nivel) y un rato después de cerrarlo: leerlo en cada
+        // cuadro obligaba a recalcular los estilos y trababa los cambios de blade
+        // (2026-12-18) solo durante 1,2 s después de abrir o cerrar; con la pantalla abierta y quieta queda el último valor
+        // (antes se leía todo el tiempo que Games Library estaba abierta)
+        const abierto = root.matches('[data-x360-l2],[data-x360-l3],[data-x360-full]');
+        if (abierto !== fondoAbierto) { fondoAbierto = abierto; fondoOpen = now; }
+        if (now - fondoOpen < 1200) fondoScl = parseFloat(getComputedStyle(bg).getPropertyValue('--x360-ring-scale')) || 1;
+        else if (!abierto) fondoScl = 1;
+        const scl = fondoScl;
+        try { fondoDraw(gl, fondoP, mk ? fondos.market : fondos.blades, fondoT, fc, w, h, scl); } catch (err) { anotar('startSwirlMain', err); }
+        return;
+      }
+      gl.useProgram(pr); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      // colores de la blade: se leen solo cuando cambia la blade
+      if (key !== root.dataset.blade) {
+        const cs = getComputedStyle(root);
+        const L = hex(cs.getPropertyValue('--x360-bg-light')), D = hex(cs.getPropertyValue('--x360-bg-dark'));
+        if (L && D) { gl.uniform3f(uLight, ...L); gl.uniform3f(uDark, ...D); key = root.dataset.blade; }
+      }
+      gl.uniform1f(uMode, mp ? 1 : 0);
+      if (mp) still = key + w + 'x' + h;
+      gl.uniform1f(uT, t);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    requestAnimationFrame(draw);
+  }
+
+  // foto del remolino (con los colores de la blade que se va) para la copia del color viejo del cambio de blade
+  function swirlSnap(into) {
+    if (!swirlCv || !swirlCv.width) return;
+    try {
+      const c = document.createElement('canvas');
+      c.className = 'x360-swirl';
+      c.width = swirlCv.width; c.height = swirlCv.height;
+      c.getContext('2d').drawImage(swirlCv, 0, 0, c.width, c.height);
+      into.append(c);
+    } catch (err) { anotar('swirlSnap', err); }
+  }

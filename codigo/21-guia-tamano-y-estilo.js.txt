@@ -1,0 +1,204 @@
+  let guidePh = null;
+  let guideWidenAt = 0;
+  // un hueco de página de Steam (#Main) que quedó con el tamaño de un menú: se le saca y se le avisa a Steam su tamaño real
+  function phRepair() {
+    // (2026-12-19) también el del salvapantallas (#ScreensaverPopup): quedaba del ancho de la Guía (media pantalla)
+    for (const p of document.querySelectorAll('#Main [data-x360-wide], #ScreensaverPopup [data-x360-wide]')) {
+      for (const k of ['width', 'min-width', 'top', 'bottom', 'height', 'transform']) p.style.removeProperty(k);
+      delete p.dataset.x360Wide;
+      const b = fiberFind(p, q => q?.browser?.SetBounds ? q.browser : null, 4), r = p.getBoundingClientRect();
+      try { if (b && r.width > 0) b.SetBounds(r.left, r.top, r.width, r.height); } catch (err) { anotar('phRepair', err); }
+    }
+  }
+  function guideWiden(force) {
+    const now = performance.now();
+    const GW = guideW();
+    // ya ensanchado y sigue ahí: nada que medir (salvo force y que Steam haya vuelto el tamaño)
+    if (guidePh?.isConnected && guidePh.dataset.x360Wide === '1') {
+      const rw = guidePh.getBoundingClientRect().width;
+      if (!force || rw <= 0 || Math.abs(rw - GW) <= 4) return;
+      const b0 = fiberFind(guidePh, q => q?.browser?.SetBounds ? q.browser : null, 4);
+      const r0 = guidePh.getBoundingClientRect();
+      guidePh.style.setProperty('width', GW + 'px', 'important');
+      guidePh.style.setProperty('min-width', GW + 'px', 'important');
+      try { b0?.SetBounds(r0.left, r0.top, GW, r0.height > 300 ? r0.height : window.innerHeight); } catch (err) { anotar('guideWiden', err); }
+      return;
+    }
+    // buscar el hueco mide la ventana: como mucho dos veces por segundo
+    if (!force && now - guideWidenAt < 500) return;
+    guideWidenAt = now;
+    // (2026-12-18) la tienda y toda página web de Steam también son un div vacío con browser.SetBounds, pegado a la izquierda
+    // y alto, pero adentro de #Main: con F1 abierto sobre la tienda se la achicaba al ancho del menú (la página quedaba en
+    // la mitad izquierda). Ese hueco no se toca; si quedó achicado de antes, se le devuelve su ancho y se le avisa a Steam.
+    phRepair();
+    // el hueco de la ventanita es un div vacío con la ventana de Steam (browser.SetBounds) en sus datos de React: se busca
+    // así y no solo por la clase .ViewPlaceholder, que Steam cambió por un código en la actualización del 2026-12-16
+    // (2026-12-19) el salvapantallas es otro hueco igual (pegado a la izquierda, alto, con SetBounds): no se toca
+    const ph = [...document.querySelectorAll(S('.ViewPlaceholder, div:empty'))].find(p => {
+      if (p.closest('#Main, #ScreensaverPopup')) return false;
+      if (!fiberFind(p, q => q?.browser?.SetBounds ? q.browser : null, 4)) return false;
+      const r = p.getBoundingClientRect();
+      if (r.height > 300 && r.left < 5 && r.width > 0) return true;
+      if (p.matches(S('.ViewPlaceholder'))) {
+        const cs = getComputedStyle(p);
+        return cs.left === '0px' && cs.right !== '0px';
+      }
+      return false;
+    });
+    if (!ph) return;
+    guidePh = ph;
+    const r = ph.getBoundingClientRect();
+    const bl = r.height > 300 ? r.left : 0, bt = r.height > 300 ? r.top : 0, bh = r.height > 300 ? r.height : window.innerHeight;
+    if (Math.round(r.width) === GW && ph.dataset.x360Wide === '1') return;
+    const browser = fiberFind(ph, p => p?.browser?.SetBounds ? p.browser : null, 4);
+    if (!browser) return;
+    ph.style.setProperty('width', GW + 'px', 'important');
+    ph.style.setProperty('min-width', GW + 'px', 'important');
+    ph.dataset.x360Wide = '1';
+    try { browser.SetBounds(bl, bt, GW, bh); } catch (err) { anotar('guideWiden', err); }
+  }
+  function styleGuide() {
+    const menu = guideMenu();
+    if (menu) styleGuideMenu(menu);
+  }
+  function styleGuideMenu(menu) {
+    const doc = menu.ownerDocument;
+    if (!menu.hasAttribute('data-x360-guide')) {
+      menu.setAttribute('data-x360-guide', '');
+      // opción elegida en la Guía (A o clic): la pantalla que abra va con el color de su blade (sync, guideBlade)
+      const mark = e => { if (e.target?.closest?.(S('.Item'))) guideClickAt = performance.now(); };
+      menu.addEventListener('vgp_onok', mark, true);
+      menu.addEventListener('click', mark, true);
+      const lado = e => {
+        if (e.type === 'keydown' ? e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' : e.detail?.button !== 11 && e.detail?.button !== 12) return;
+        if (!menu.contains(e.target) && !e.target?.closest?.('[data-x360-jlist]')) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+      };
+      for (const t of ['vgp_ondirection', 'vgp_onbuttondown', 'keydown']) doc.defaultView.addEventListener(t, lado, true);
+      // (2026-12-18) una opción que abre otro cartel (Power: OpenPowerMenu) va como la Guía derecha: primero la Guía se va
+      // (igual que con B) y cuando terminó de salir entra el cartel. Si Steam lo abría en el mismo momento, la ventanita
+      // del menú dejaba de verse a mitad de la salida: el contenido se borraba, el panel quedaba quieto y se apagaba el
+      // oscurecido. Se escucha en la ventana del menú ANTES que todo (captura en window) y sin preventDefault (con
+      // preventDefault la salida tampoco se veía). La espera corre acá (ventana principal): en la del menú, ya escondida,
+      // Chrome frena los relojes a 1 por segundo.
+      const later = e => {
+        const item = e.target?.closest?.(S('.Item'));
+        if (!item || !menu.contains(item)) return;
+        const act = fiberFind(item, p => typeof p?.action === 'function' ? p.action : null, 8);
+        if (!act || !/Open\w*Menu|ContextMenu/.test(String(act))) return;
+        e.stopPropagation();
+        if (item.__x360Wait) return; // el click que Steam manda después del A
+        item.__x360Wait = true;
+        if (menu.__gInst) return juegoCartel(menu, item, act);
+        const reopen = () => { try { act(item); } catch (err) { anotar('styleGuideMenu', err); } };
+        guideCartelAt = performance.now();
+        mbOpening = { parent: { type: 'guide' }, reopen, at: performance.now() };
+        setTimeout(() => { try { instance().MenuStore.CloseSideMenus(); } catch (err) { anotar('styleGuideMenu', err); } }, 0);
+        setTimeout(() => {
+          item.__x360Wait = false;
+          mbOpening = { parent: { type: 'guide' }, reopen, at: performance.now() };
+          guideCartelAt = performance.now();
+          reopen();
+        }, 330);
+      };
+      doc.defaultView.addEventListener('vgp_onok', later, true);
+      doc.defaultView.addEventListener('click', later, true);
+    }
+    const panel = menu.querySelector(':scope > .x360-guide') || buildGuide(menu);
+    guideMarkOpen(menu); // por si Steam cambió el estado sin tocar ninguna clase
+    const clock = panel.querySelector('.x360-guide-top b');
+    const now = clockText();
+    if (clock.textContent !== now) clock.textContent = now;
+    guideKeys(panel);
+    if (!menu.__gInst) try { juegoResume(menu, panel); } catch (err) { anotar('styleGuideMenu', err); }
+    const items = [...menu.querySelectorAll(S('.Item'))].filter(i => !panel.contains(i) && i.getClientRects().length);
+    if (!items.length) return;
+    // filas, en el orden de Steam: la primera es la tarjeta, la última el botón grande, la anteúltima solo texto
+    const labelOf = i => (i.querySelector(S('.ItemLabel'))?.textContent || i.textContent || '').trim();
+    const list = panel.querySelector('.x360-guide-list');
+    const key = items.map(labelOf).join('|');
+    const n = items.length;
+    const P = BASE + 'imagenes/360/';
+    const el = (tag, cls) => { const e = doc.createElement(tag); e.className = cls; return e; };
+    if (list.dataset.key !== key || [...list.children].some((r, i) => r.__item !== items[i])) {
+      list.dataset.key = key;
+      list.replaceChildren(...items.map((item, i) => {
+        const kind = i === 0 ? 'card' : i === n - 1 ? 'big' : i === n - 2 ? 'text' : 'item';
+        const row = el('div', 'x360-guide-row x360-guide-' + kind);
+        row.__item = item;
+        const text = el('span', 'x360-guide-label');
+        text.textContent = labelOf(item);
+        if (kind === 'card') {
+          const pic = el('img', 'x360-guide-pic');
+          pic.alt = '';
+          const lines = el('span', 'x360-guide-lines');
+          lines.append(text, el('span', 'x360-guide-sub'));
+          row.append(pic, lines);
+        } else if (kind === 'item') {
+          const ico = el('img', 'x360-guide-ico');
+          ico.alt = '';
+          ico.src = P + GUIDE_ICONS[Math.min(i - 1, GUIDE_ICONS.length - 1)];
+          row.append(ico, text);
+        } else if (kind === 'big') {
+          const icon = el('span', 'x360-guide-icon');
+          const svg = item.querySelector('svg');
+          if (svg) icon.append(svg.cloneNode(true));
+          row.append(icon, text);
+        } else row.append(text);
+        row.addEventListener('click', e => { e.stopPropagation(); item.click(); });
+        row.addEventListener('pointermove', e => {
+          if ((e.movementX || e.movementY) && !item.classList.contains('gpfocus')) item.focus();
+        });
+        return row;
+      }));
+    }
+    // tarjeta: foto y nombre del perfil (la foto verde de la 360 mientras no haya)
+    const card = list.querySelector('.x360-guide-card');
+    if (card) {
+      let name = '', avatar = '';
+      try { const p = hubW().friendStore.m_FriendsUIFriendStore.m_self.persona; name = p.m_strPlayerName || ''; avatar = p.avatar_url_full || p.avatar_url_medium || ''; } catch (err) { anotar('styleGuideMenu', err); }
+      const pic = card.querySelector('.x360-guide-pic'), sub = card.querySelector('.x360-guide-sub');
+      const src = (menu.__gInst && juegoIcono(menu.__gInst)) || avatar || P + 'ico_64x_DefaultPicture.png';
+      if (pic.getAttribute('src') !== src) pic.setAttribute('src', src);
+      if (sub.textContent !== name) sub.textContent = name;
+    }
+    syncGuideFocus(menu);
+    // tamaño y lugar: de arriba a abajo de toda la ventanita del menú (como los menús de la 360)
+    // y del ancho de la caja de Steam (la ventanita no deja pasarse de ahí)
+    const win = doc.defaultView;
+    if ((win?.innerHeight || 0) < 200) {
+      if (menu.__gInst) return;
+      guideWiden(false);
+      const H = window.innerHeight, W = guideW(), size = 'pre:' + H + ',' + W;
+      if (panel.dataset.size === size) return;
+      panel.dataset.size = size;
+      Object.assign(panel.style, { top: '0px', height: H + 'px', width: W + 'px' });
+      panel.style.setProperty('--u', H / 770 + 'px');
+      return;
+    }
+    const M = menu.getBoundingClientRect();
+    const sy = M.height / (menu.offsetHeight || M.height) || 1;
+    // más ancho que la caja de Steam si la ventanita lo deja: se sacan los recortes de las cajas de Steam
+    // que lo envuelven y se mide hasta dónde llega lo que todavía recorta (la ventana, o alguna caja que no se pudo)
+    let limit = win?.innerWidth || 400;
+    for (let a = menu.parentElement; a && a !== doc.documentElement; a = a.parentElement) {
+      const cs = win.getComputedStyle(a);
+      if (cs.overflowX === 'visible' && cs.clipPath === 'none') continue;
+      if (a.closest('#MainNavMenuContainer') || a.id === 'MainNavMenuContainer') {
+        a.style.setProperty('overflow', 'visible', 'important');
+        a.style.setProperty('clip-path', 'none', 'important');
+        continue;
+      }
+      limit = Math.min(limit, a.getBoundingClientRect().right);
+    }
+    if (!menu.__gInst) guideWiden();
+    const y = -Math.round(M.top / sy);
+    const h = Math.round((win?.innerHeight || M.height) / sy);
+    // unidades de escena de la Guía (770 de alto): --u; el panel mide 632 (hasta el borde de la blade)
+    const W = Math.max(menu.offsetWidth || 300, Math.min(Math.ceil(632 * h / 770), Math.floor(limit - Math.max(0, M.left)) - 2));
+    const size = [h, y, W].join(',');
+    if (panel.dataset.size === size) return;
+    panel.dataset.size = size;
+    Object.assign(panel.style, { top: y + 'px', height: h + 'px', width: W + 'px' });
+    panel.style.setProperty('--u', h / 770 + 'px');
+  }

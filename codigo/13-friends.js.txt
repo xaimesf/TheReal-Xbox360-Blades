@@ -1,0 +1,621 @@
+  // Community: amigos, invitaciones, chat y ficha de cada amigo.
+  // ── Friends (Home): lista de amigos a pantalla completa, como "Friends" de la 360. Jugando / en línea / ausente arriba,
+  // desconectados abajo. A abre el chat con ese amigo (el chat de Steam solo existe en su panel del costado).
+  function friendAgo(t) {
+    if (!t) return '';
+    const s = Date.now() / 1000 - t;
+    const u = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+    for (const [n, w] of u) if (s >= n) { const k = Math.floor(s / n); return k + ' ' + w + (k > 1 ? 's' : '') + ' ago'; }
+    return 'just now';
+  }
+  function friendList() {
+    const W = hubW(), out = [];
+    let all = [];
+    try { all = W.friendStore.allFriends || W.friendStore.m_FriendsUIFriendStore.allFriends || []; } catch (err) { anotar('friendList', err); }
+    for (const f of all) {
+      try {
+        const p = f.persona;
+        const game = p.is_ingame ? (f.current_game_name || p.m_strGameExtraInfo || '') : '';
+        const state = p.is_ingame ? 0 : p.is_online && !p.is_awayOrSnooze ? 1 : p.is_online ? 2 : 3;
+        const status = state === 0 ? 'Playing ' + (game || 'a game') : state === 1 ? 'Online' : state === 2 ? 'Away'
+          : p.last_seen_online ? 'Last online ' + friendAgo(p.last_seen_online) : 'Offline';
+        let rich = '', icon = '';
+        try { rich = state === 0 ? String(f.current_game_rich_presence || '') : ''; } catch (err) { anotar('friendList', err); }
+        try { icon = state === 0 ? String(f.current_game_icon_url || '') : ''; } catch (err) { anotar('friendList', err); }
+        out.push({ f, kind: 'friend', key: 'f' + f.accountid, id: f.accountid, name: f.display_name || p.m_strPlayerName || '', state, status, game,
+          appid: state === 0 ? (p.m_unGamePlayedAppID || 0) : 0, rich: rich === game ? '' : rich, icon,
+          small: p.avatar_url_medium || p.avatar_url || '', big: p.avatar_url_full || p.avatar_url_medium || '', seen: p.last_seen_online || 0 });
+      } catch (err) { anotar('friendList', err); }
+    }
+    return out.sort((a, b) => a.state - b.state || (a.state === 3 ? b.seen - a.seen : 0) || a.name.localeCompare(b.name));
+  }
+  // CommunityBar. Chat and IM queda aparte. Favorites filtra la pestaña central con X.
+  const FRIEND_TABS = ['Friends', 'Favorites', 'Groups', 'Chats', 'Invites'];
+  const CHAT_TAB = 3;
+  const friendTabsShown = tab => tab === CHAT_TAB ? [CHAT_TAB] : [4, tab === 1 ? 1 : 0, 2];
+  function communityInvites() {
+    const invites = [];
+    try {
+      const store = hubW().friendStore.m_FriendsUIFriendStore;
+      for (const id of store.m_setIncomingInviteAccountIDs || []) {
+        let p;
+        try { p = store.GetPlayer?.(id); } catch (err) { anotar('communityInvites', err); }
+        invites.push({ id, key: 'invite' + id, kind: 'invite', name: p?.display_name || p?.persona?.m_strPlayerName || playerName(id) || String(id),
+          small: p?.persona?.avatar_url_medium || p?.avatar_url || '', status: 'Wants to be your friend' });
+      }
+    } catch (err) { anotar('communityInvites', err); }
+    return invites;
+  }
+  let friendsTab = 0;
+  let friendsSwitch = null; // Steam conserva la página unos segundos al salir: si sigue armada, la pestaña se cambia con esto
+  function groupChats() {
+    const out = [];
+    try {
+      for (const g of hubW().g_FriendsUIApp.ChatStore.currentChatRoomGroups || []) {
+        let id = '', name = '', av = '', n = 0;
+        try { id = String(g.GetGroupID?.() ?? g.m_ulGroupID ?? ''); } catch (err) { anotar('groupChats', err); }
+        try { name = g.name || g.m_strName || ''; } catch (err) { anotar('groupChats', err); }
+        try { av = g.avatar_url_full || g.avatar_url_medium || g.avatar_url || g.GetAvatarURL?.() || ''; } catch (err) { anotar('groupChats', err); }
+        // sin foto propia Steam igual da una dirección, sin el código (termina en "/_256.jpg"): salía rota. Va la de un integrante
+        if (!av || /[/]_\w+[.]jpg$/.test(av)) {
+          av = '';
+          try {
+            const ms = [...(g.memberList?.member_list || [])], yo = hubW().friendStore.m_FriendsUIFriendStore.m_self?.accountid;
+            av = (ms.find(m => m.accountid !== yo) || ms[0])?.persona?.avatar_url_medium || '';
+          } catch (err) { anotar('groupChats', err); }
+        }
+        try { n = g.memberCountTotal ?? g.member_count ?? g.m_mapMembers?.size ?? 0; } catch (err) { anotar('groupChats', err); }
+        out.push({ kind: 'group', key: 'g' + id, gid: id, group: g, name: name || 'Group Chat', small: av, big: av, state: 1,
+          status: n ? n + (n === 1 ? ' member' : ' members') : 'Group Chat' });
+      }
+    } catch (err) { anotar('groupChats', err); }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // el diálogo de Steam para crear un chat de grupo (el botón "Create Group Chat" del panel de amigos): se busca por su
+  // contenido en los módulos de Steam (los números de módulo cambian con cada actualización). Las comillas también cambian ("" o ``:
+  // por eso dejó de encontrarlo y abría el menú rápido, 2026-12-27) y el cartel en sí, que es una clase, también nombra "CreateChatDialog"
+  function createGroupChat(win) {
+    try {
+      const A = hubW().MILLENNIUM_API;
+      const busca = re => A.findModuleExport(e => {
+        if (typeof e !== 'function') return false;
+        const s = String(e);
+        return !s.startsWith('class') && re.test(s);
+      });
+      const open = busca(/["'`]CreateChatDialog["'`]/), ctx = busca(/FriendsUI Browser context missing/);
+      if (open) { open(ctx ? ctx(win) : undefined, win); return true; }
+    } catch (err) { anotar('createGroupChat', err); }
+    return false;
+  }
+  // "Create chat" en gris no está apagado de verdad: con A (o Enter en el nombre) Steam creaba igual un grupo vacío. Se ataja antes
+  // de que le llegue. Al crear uno, Steam abre su chat en el menú rápido: con grupoCreado queda en la pestaña Groups (qgHookMenu)
+  let grupoCreado = -1e6;
+  document.addEventListener('submit', e => {
+    try {
+      const d = e.target?.closest?.('[class~="CreateChatDialog"]');
+      if (!d) return;
+      if (d.querySelector(S('.DialogButton.Primary.Disabled'))) { e.preventDefault(); e.stopPropagation(); }
+      else grupoCreado = performance.now();
+    } catch (err) { anotar('13-friends', err); }
+  }, true);
+  function clanItem(c) {
+    let sid = '';
+    try { sid = String(c.steamid?.ConvertTo64BitString?.() || c.m_steamid?.ConvertTo64BitString?.() || ''); } catch (err) { anotar('clanItem', err); }
+    const ig = c.users_ingame || 0, on = c.users_online || 0;
+    // las cantidades Steam solo las tiene si se pidieron (panel de grupos): si no hay, se muestra la etiqueta del grupo
+    return { kind: 'clan', key: 'c' + sid, sid, name: c.name || '', tag: c.m_strClanTag || '', state: ig ? 0 : on ? 1 : 3,
+      status: on || ig ? (ig ? ig.toLocaleString('en-US') + ' in-game  ·  ' : '') + on.toLocaleString('en-US') + ' online'
+        : 'Steam Group' + (c.m_strClanTag ? '  ·  ' + c.m_strClanTag : ''),
+      members: c.member_count || 0, online: on, ingame: ig,
+      small: c.avatar_url_medium || c.avatar_url || '', big: c.avatar_url_full || c.avatar_url_medium || '' };
+  }
+  // lo de cada pestaña (friends = la lista de friendList, ya ordenada)
+  function friendTabItems(tab, friends) {
+    const W = hubW();
+    const byId = new Map(friends.map(x => [x.id, x]));
+    let fui = null;
+    try { fui = W.friendStore.m_FriendsUIFriendStore; } catch (err) { anotar('friendTabItems', err); }
+    if (tab === 1) {
+      const out = [];
+      try {
+        for (const e of fui.m_FavoritesStore.favorites || []) {
+          if (e.friend && byId.has(e.friend.accountid)) out.push(byId.get(e.friend.accountid));
+          else if (e.clan) out.push(clanItem(e.clan));
+        }
+      } catch (err) { anotar('friendTabItems', err); }
+      return out.sort((a, b) => a.state - b.state || a.name.localeCompare(b.name));
+    }
+    if (tab === 2) return groupChats();
+    if (tab === 3) {
+      const out = [];
+      try {
+        for (const ch of W.g_FriendsUIApp.ChatStore.GetRecentChats() || []) {
+          const id = ch.accountid_partner ?? ch.m_unAccountIDFriend;
+          const x = byId.get(id);
+          if (!x) continue;
+          const m = ch.chat_messages || [], lm = m[m.length - 1];
+          const t = lm?.rtTimestamp || ch.time_last_message || 0;
+          const last = chatText(lm?.strMessage || ch.m_strLastMessage || '');
+          const from = lm ? lm.unAccountID : ch.m_accountIDLastMessage;
+          out.push({ ...x, t, status: (last ? (from && from !== id ? 'You: ' : '') + last : x.status) + (t ? '  ·  ' + friendAgo(t) : '') });
+        }
+      } catch (err) { anotar('friendTabItems', err); }
+      return out.sort((a, b) => b.t - a.t);
+    }
+    return friends;
+  }
+
+  function friendChatObj(id) {
+    // 'g<id>' = chat de grupo: su sala principal (mismos mensajes/SendChatMessage que el chat con un amigo)
+    if (typeof id === 'string') {
+      try {
+        const g = groupChats().find(x => x.key === id)?.group;
+        return g?.GetDefaultChatRoom?.() || g?.default_chat_room || [...(g?.chatRoomList || g?.m_mapRooms?.values?.() || [])][0] || null;
+      } catch { return null; }
+    }
+    try { return hubW().g_FriendsUIApp.ChatStore.GetFriendChat(id, true) || null; } catch { return null; }
+  }
+  function playerName(accountid) {
+    try { const p = hubW().friendStore.m_FriendsUIFriendStore.GetPlayer?.(accountid); return p?.display_name || p?.persona?.m_strPlayerName || ''; } catch { return ''; }
+  }
+  function chatText(s) {
+    return String(s || '')
+      .replace(/\[emoticon\]([^[]*)\[\/emoticon\]/g, ':$1:')
+      .replace(/\[url=[^\]]*\]([^[]*)\[\/url\]/g, '$1')
+      .replace(/\[img[^\]]*\][^[]*\[\/img\]/g, '[image]')
+      .replace(/\[sticker[^\]]*\][^[]*\[\/sticker\]/g, '[sticker]')
+      .replace(/\[(\/?)(b|i|u|s|code|quote|spoiler|lobbyinvite|gameinvite|tradeoffer|random|flip|roomeffect|emoticon|url|img|sticker)[^\]]*\]/g, '')
+      .replace(/\\\[/g, '[').trim();
+  }
+  function chatTime(t) {
+    try {
+      const d = new Date(t * 1000), now = new Date();
+      const hm = clockText(d);
+      return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + hm;
+    } catch { return ''; }
+  }
+  // Community: conservar la tarjeta dentro de la guía. Steam obtiene los datos
+  // públicos sólo al abrirla, nunca al recorrer la lista.
+  const previousMessagePrefs = new Map();
+  function friendSubtitle(x) {
+    const alias = x.f.secondary_display_name || x.f.persona.m_strPlayerName;
+    if (x.rich && x.rich !== x.status) return x.rich;
+    if (alias && alias !== x.name) return alias;
+    if (x.game) return x.f.persona.GetLocalizedOnlineStatus?.() || 'In Game';
+    return '';
+  }
+  function FriendProfile({person: x, onBack, onMessage, onView}) {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const F = W.friendStore.m_FriendsUIFriendStore, fav = F.m_FavoritesStore, f = x.f;
+    const chat = W.g_FriendsUIApp?.ChatStore, voice = chat?.VoiceChat, mini = f.miniProfileData;
+    const panel = R.useRef(null), previous = R.useRef(''), busy = R.useRef(false);
+    const [personal, setPersonal] = R.useState(false);
+    const [confirm, setConfirm] = R.useState('');
+    const [note, setNote] = R.useState('');
+    const [, update] = R.useState(0);
+    R.useEffect(() => {
+      if (!mini) return;
+      mini.EnsureCommunityDataLoaded?.();
+      let count = 0;
+      const timer = setInterval(() => {
+        if (mini.community_data_ready || mini.community_data || ++count >= 24) {
+          clearInterval(timer);
+          update(n => n + 1);
+        }
+      }, 250);
+      return () => clearInterval(timer);
+    }, [mini]);
+    R.useLayoutEffect(() => {
+      const title = panel.current.ownerDocument.querySelector('#x360-blades .x360-title');
+      if (title) title.textContent = 'profile';
+      return () => { if (title?.textContent === 'profile' && currentPath() === FRIENDS_PATH) title.textContent = 'community'; };
+    }, []);
+    R.useLayoutEffect(() => {
+      const p = panel.current;
+      const target = !confirm && previous.current && p.querySelector('[data-action="' + previous.current + '"]:not(.off)');
+      (target || p.querySelector('.xf-paction:not(.off)'))?.focus({preventScroll:true});
+    }, [personal, confirm]);
+    const switchSide = right => {
+      if (busy.current || confirm || personal === right) return;
+      previous.current = '';
+      setNote(''); setPersonal(right);
+    };
+    R.useLayoutEffect(() => {
+      const page = panel.current.closest('.xf-profile');
+      const shoulder = e => {
+        const b = e.detail?.button;
+        if (b !== 5 && b !== 6) return;
+        e.stopPropagation();
+        switchSide(b === 6);
+      };
+      page.addEventListener('vgp_onbuttondown', shoulder, true);
+      return () => page.removeEventListener('vgp_onbuttondown', shoulder, true);
+    }, [personal, confirm]);
+    const back = () => {
+      if (busy.current) return;
+      if (confirm) { setNote(''); setConfirm(''); }
+      else onBack();
+    };
+    const isFav = !!fav?.BIsFavorited({friend:f});
+    const prefs = f.notification_settings;
+    const muted = prefs && prefs.Notifications_ShowMessage === 2 && prefs.Sounds_PlayMessage === 2;
+    const self = F.m_self?.persona, app = self?.m_unGamePlayedAppID;
+    const lobby = String(self?.m_game_lobby_id || '0'), hasLobby = /^[1-9]\d*$/.test(lobby);
+    const canInvite = !!(x.state < 3 && self?.is_ingame && app && (hasLobby || self.connect_string));
+    const canCall = !!(voice && chat.BIsEligibleForVoiceChat?.(f) && !voice.IsAnyVoiceActive());
+    const code = String(x.id), sid = String(76561197960265728n + BigInt(x.id));
+    const level = mini?.community_data?.level;
+    const badge = mini?.player_badge;
+    const actions = [
+      ['invite','Invite to Game',canInvite,() => hasLobby ? F.InviteToLobby(f,app,lobby) : F.InviteToGame(f,app,self.connect_string)],
+      ['voice','Invite to Voice Chat',canCall,() => voice.InitiateFriendChat(x.id)],
+      ['message','Send Message',true],
+      ['view','View Steam Profile',true],
+      ['favorite',isFav ? 'Remove from Favorites' : 'Add to Favorites',!!fav,async () => {
+        if (!(await (isFav ? fav.RemoveFromFavorites({friend:f}) : fav.AddToFavorites({friend:f})))) throw Error();
+      }],
+      ['mute',muted ? 'Unmute Messages' : 'Mute Messages',!!prefs,async () => {
+        const fields = muted ? previousMessagePrefs.get(sid) || {Notifications_ShowMessage:0,Sounds_PlayMessage:0}
+          : {Notifications_ShowMessage:2,Sounds_PlayMessage:2};
+        const saved = {Notifications_ShowMessage:prefs.Notifications_ShowMessage,Sounds_PlayMessage:prefs.Sounds_PlayMessage};
+        if (await F.SetPlayerNotificationSettings(f,{...prefs,...fields}) !== 1) throw Error();
+        if (muted) previousMessagePrefs.delete(sid); else previousMessagePrefs.set(sid, saved);
+      }],
+      ['remove','Remove Friend',true,async () => {
+        if (await F.RemoveFriend(f) !== 0) throw Error();
+      }]
+    ];
+    const pending = actions.find(a => a[0] === confirm);
+    const apply = async () => {
+      if (busy.current || !pending?.[2]) return;
+      busy.current = true;
+      setNote('Please wait…');
+      try {
+        await pending[3]();
+        if (!panel.current) return;
+        if (confirm === 'remove') { onBack(true); return; }
+        setNote(({voice:'Calling…',invite:'Invite sent',favorite:'Favorites updated',mute:'Message settings updated'})[confirm]);
+        setConfirm('');
+      } catch { setNote('Steam could not complete this action.'); }
+      finally { busy.current = false; }
+    };
+    const activate = id => {
+      if (busy.current) return;
+      if (id === 'cancel') return back();
+      if (id === 'accept') return apply();
+      if (id === 'view') return onView();
+      if (id === 'message') return onMessage();
+      previous.current = id;
+      setNote(''); setConfirm(id);
+    };
+    const row = ([id,label,enabled]) => enabled
+      ? h(A.Focusable, {key:id,'data-action':id,className:'xf-paction',noFocusRing:true,onMouseMove:hubHover,
+          onActivate:() => activate(id),onOKActionDescription:'Select',onCancel:back,onCancelActionDescription:'Back'},label)
+      : h('div',{key:id,className:'xf-paction off','aria-disabled':true},label);
+    const field = (label,value) => h('div',{className:'xf-pfield'},h('span',null,label),h('span',null,value));
+    const detail = f.secondary_display_name || f.persona.m_strPlayerName;
+    return h('div',{className:'xf-panel',ref:panel},
+      h('div',{className:'xf-community-tabs xf-ptabs'},...['Gamer Profile','Personal Profile'].map((label,i) =>
+        h('button',{key:i,type:'button',tabIndex:-1,'aria-pressed':personal === !!i,
+          onMouseDown:e=>e.preventDefault(),onClick:()=>switchSide(!!i)},label))),
+      h(A.Focusable,{className:'xf-pmenu','flow-children':'column',onCancel:back,onCancelActionDescription:'Back'},
+        pending ? h('div',{className:'xf-question'},pending[1] + '? ',h('strong',null,x.name)) : null,
+        personal ? h('div',{className:'xf-bio'},field('Steam Name',f.persona.m_strPlayerName || x.name),
+          x.state === 0 ? field('Friend Code',code) : null, field('Steam ID',sid), f.nickname ? field('Nickname',f.nickname) : null) : null,
+        ...(pending ? [['cancel','Cancel',true],['accept',pending[1],pending[2]]] : personal ? actions.slice(2,4) : actions).map(row),
+        note ? h('div',{className:'xf-notice',role:'status'},note) : null),
+      h('div',{className:'xf-pdata'},
+        h('div',{className:'xf-pcard xh-card'}, ...gamerCardContents(h, x.name, x.big || x.small, [
+          ['Steam Level', level ?? '—'], x.state === 0 ? ['Friend Code', code] : ['Status', x.state === 3 ? 'Offline' : x.status], ['Favorites', isFav ? 'Yes' : 'No']
+        ])),
+        h('div',{className:'xf-pstrip'},detail && detail !== x.name ? detail : badge?.name || 'Steam Community'),
+        h('div',{className:'xf-pstatus'},h('div',null,'Status'),
+          h('div',{className:'xf-presence','data-state':x.state},
+            x.icon ? h('img',{alt:'',src:x.icon}) : h('i',null),
+            h('div',null,x.status, x.rich && x.rich !== x.status ? h('small',null,x.rich) : null)))));
+  }
+
+  // Steam sigue navegando al encabezado aunque esté oculto. En Community,
+  // detener Arriba sólo en la primera acción disponible, incluso al repetir.
+  function communityTop(e) {
+    if (e.detail?.button !== 9 || !root?.hasAttribute('data-x360-community')) return;
+    const list = e.target?.closest?.('.xf-list,.xf-pmenu');
+    if (!list) return;
+    const first = list.querySelector('.xh-opt,.xf-create,.xf-paction:not(.off)');
+    if (!first?.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  window.addEventListener('vgp_onbuttondown', communityTop, true);
+
+  function FriendsPage() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const [list, setList] = R.useState(friendList);
+    const [selId, setSelId] = R.useState(null);
+    const pageRef = R.useRef(null);
+    useHubPlace(R, pageRef);
+    R.useEffect(() => {
+      hubFocus(() => pageRef.current?.querySelector('.xf-list .xh-opt, .xf-list .xf-create'));
+      // los estados cambian solos (alguien entra a un juego): se vuelve a mirar cada 5s, sin mover lo elegido
+      const t = setInterval(() => setList(friendList()), 5000);
+      return () => clearInterval(t);
+    }, []);
+    // chat abierto (accountid) o null; el texto que se está escribiendo; "tick" para redibujar cuando llegan mensajes
+    const [chatId, setChatId] = R.useState(null);
+    const [draft, setDraft] = R.useState('');
+    const [, bump] = R.useState(0);
+    const chatRef = R.useRef(null);
+    chatRef.current = chatId;
+    useFocusIn(R, pageRef, e => {
+      const opt = e.target.closest?.('.xh-opt');
+      if (!opt?.dataset.key) return;
+      setSelId(opt.dataset.key);
+    });
+    const [tab, setTab] = R.useState(friendsTab);
+    const firstFriend = R.useRef(0), lastFocus = R.useRef(0);
+    const windowStart = (i,total) => Math.max(0, Math.min(i, total - 8, Math.max(firstFriend.current, i - 7)));
+    const [profile, setProfile] = R.useState(null);
+    const restore = R.useRef(null);
+    R.useLayoutEffect(() => {
+      if (profile || !restore.current) return;
+      const box = pageRef.current?.querySelector('.xf-list');
+      const row = box?.querySelector('[data-key="' + restore.current + '"]') || box?.querySelector('.xh-opt');
+      restore.current = null;
+      row?.focus({preventScroll:true});
+    }, [profile]);
+    // Ajustar una vez a píxeles físicos y volver a medir solo cuando cambia el alto.
+    R.useLayoutEffect(() => {
+      const page = pageRef.current, column = page?.querySelector('.xh-left');
+      if (!column || page.dataset.chat !== '0') return;
+      const measure = () => {
+        const dpr = column.ownerDocument.defaultView.devicePixelRatio || 1;
+        const height = column.getBoundingClientRect().height;
+        if (height <= 0) return;
+        // Ocho filas, una segunda línea y el contador, en píxeles enteros.
+        const row = Math.floor(height * dpr / 9.35);
+        column.style.setProperty('--xf-row', row / dpr + 'px');
+        column.style.setProperty('--xf-extra', Math.round(row * .65) / dpr + 'px');
+        // la lista empieza en un píxel entero (y un pelito más, por el redondeo de Chrome): si no, los símbolos tiemblan
+        const box = column.querySelector('.xf-list');
+        if (box) {
+          const y = (box.getBoundingClientRect().top - (parseFloat(column.style.getPropertyValue('--xf-snap')) || 0)) * dpr;
+          column.style.setProperty('--xf-snap', (Math.ceil(y - .15) + .15 - y) / dpr + 'px');
+        }
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(column);
+      return () => observer.disconnect();
+    }, [chatId, tab, profile]);
+    // Al reordenar amigos, conservar el foco y mover la ventana solo al cruzar un extremo.
+    R.useLayoutEffect(() => {
+      const page = pageRef.current, box = page?.querySelector('.xf-list'), opt = box?.querySelector('.xh-opt.sel');
+      if (!opt) return;
+      if (page.dataset.chat === '1') { listScroll(box, opt); return; }
+      const rows = box.children, i = Array.prototype.indexOf.call(rows, opt);
+      if (i < 0) return;
+      const first = windowStart(i, rows.length);
+      const now = performance.now();
+      if (box.dataset.focus !== opt.dataset.key || first !== firstFriend.current) {
+        box.toggleAttribute('data-snap', first !== firstFriend.current || !box.dataset.focus || now - lastFocus.current < 220);
+        box.dataset.focus = opt.dataset.key;
+        lastFocus.current = now;
+      }
+      firstFriend.current = first;
+      box.style.setProperty('--xf-first', String(first));
+    }, [list, selId, chatId, tab, profile]);
+    // Pestañas (LB/RB o clic): la nueva lista recibe el foco en su primera fila.
+    const tabRef = R.useRef(tab);
+    tabRef.current = tab;
+    const focusFirst = () => {
+      const t0 = performance.now();
+      (function tick() {
+        const el = pageRef.current?.querySelector('.xf-list .xh-opt, .xf-list .xf-create');
+        if (el && el.closest('.xf-list').dataset.tab === String(tabRef.current)) { el.focus(); return; }
+        if (performance.now() - t0 < 1000) setTimeout(tick, 30);
+      })();
+    };
+    const switchTab = i => {
+      const n = (i + FRIEND_TABS.length) % FRIEND_TABS.length;
+      if (n === tabRef.current) return;
+      friendsTab = n; tabRef.current = n;
+      setTab(n); setSelId(null); setChatId(null);
+      focusFirst();
+    };
+    R.useEffect(() => { friendsSwitch = switchTab; return () => { if (friendsSwitch === switchTab) friendsSwitch = null; }; }, []);
+    R.useEffect(() => {
+      const el = pageRef.current;
+      if (!el) return;
+      const f = e => {
+        const b = e.detail?.button;
+        if (b === 4) { e.preventDefault(); e.stopPropagation(); return; }
+        if (el.classList.contains('xf-profile') || (b !== 5 && b !== 6)) return;
+        e.stopPropagation();
+        const d = b === 5 ? -1 : 1;
+        // sin bucle: en la primera, LB no hace nada; en la última, RB tampoco (solo entre las pestañas que se ven)
+        const shown = friendTabsShown(tabRef.current), n = shown[shown.indexOf(tabRef.current) + d];
+        if (n !== undefined) switchTab(n);
+      };
+      el.addEventListener('vgp_onbuttondown', f);
+      return () => el.removeEventListener('vgp_onbuttondown', f);
+    }, []);
+    R.useEffect(() => {
+      if (tab !== 3) return;
+      let alive = true;
+      try {
+        const ps = [];
+        for (const ch of hubW().g_FriendsUIApp.ChatStore.GetRecentChats() || []) {
+          if (!ch.m_bReceivedChatLogs && !ch.m_bChatLogsLoaded) { try { const p = ch.LoadChatLogs?.(); if (p?.then) ps.push(p); } catch (err) { anotar('FriendsPage', err); } }
+        }
+        if (ps.length) Promise.allSettled(ps).then(() => { if (alive) setList(friendList()); });
+      } catch (err) { anotar('FriendsPage', err); }
+      return () => { alive = false; };
+    }, [tab]);
+    R.useEffect(() => {
+      if (chatId == null) return;
+      const ch = friendChatObj(chatId);
+      if (!ch) return;
+      try { if (!ch.m_bReceivedChatLogs) (ch.m_bChatLogsLoaded ? ch.InternalLoadChatLogs(false) : ch.LoadChatLogs())?.then?.(() => bump(n => n + 1)); } catch (err) { anotar('FriendsPage', err); }
+      let sig = '';
+      const t = setInterval(() => {
+        const m = ch.chat_messages || [];
+        const last = m[m.length - 1];
+        const s = m.length + ':' + (last?.rtTimestamp || 0) + ':' + (last?.strMessage || '').length + ':' + !!ch.is_friend_typing + ':' + (ch.m_MessageSendQueue?.m_queue?.length || 0);
+        if (s !== sig) { sig = s; bump(n => n + 1); try { ch.OnActivate(); } catch (err) { anotar('FriendsPage', err); } }
+      }, 500);
+      return () => clearInterval(t);
+    }, [chatId]);
+    // teclado en pantalla de Steam: achica #Main (que recorta) y la caja de texto quedaba tapada. Mientras está abierto,
+    // el chat mide solo lo que se ve (cabecera, mensajes y la caja quedan arriba del teclado).
+    const [kbH, setKbH] = R.useState(0);
+    R.useEffect(() => {
+      const page = pageRef.current, main = page?.ownerDocument.getElementById('Main');
+      if (!page || !main) return;
+      const win = page.ownerDocument.defaultView || window;
+      const f = () => {
+        const m = main.getBoundingClientRect(), p = page.getBoundingClientRect();
+        const avail = Math.floor(m.bottom - p.top - 8);
+        setKbH(avail > 80 && avail < p.height - 20 ? avail : 0);
+      };
+      const ro = new win.ResizeObserver(f);
+      ro.observe(main);
+      return () => ro.disconnect();
+    }, []);
+    // los mensajes nuevos quedan a la vista (abajo de todo); con la rueda del mouse se puede subir a leer lo anterior
+    // (solo baja solo cuando llega algo nuevo o se abre otro chat)
+    const lastSig = R.useRef('');
+    R.useLayoutEffect(() => {
+      const box = pageRef.current?.querySelector('.xf-msgs');
+      if (!box) { lastSig.current = ''; return; }
+      const sig = chatId + ':' + kbH + ':' + box.childElementCount + ':' + (box.lastElementChild?.textContent || '').length;
+      if (sig !== lastSig.current) { lastSig.current = sig; box.scrollTop = box.scrollHeight; }
+    });
+    // al abrir un chat el foco pasa a la caja de texto (hubFocus no sirve: solo corrige si el foco está FUERA de la página)
+    const openChat = id => {
+      setChatId(id); setDraft('');
+      const t0 = performance.now();
+      (function tick() {
+        const el = pageRef.current?.querySelector('.xf-input input');
+        if (el) { el.focus(); return; }
+        if (performance.now() - t0 < 1000) setTimeout(tick, 30);
+      })();
+    };
+    const closeChat = () => {
+      const id = chatRef.current;
+      setChatId(null);
+      const key = typeof id === 'string' ? id : 'f' + id;
+      hubFocus(() => pageRef.current?.querySelector('.xf-list .xh-opt[data-key="' + key + '"]'));
+    };
+    const send = () => {
+      const text = draft.trim();
+      const ch = friendChatObj(chatRef.current);
+      if (!text || !ch) return;
+      try { ch.SendChatMessage(text); } catch (err) { anotar('FriendsPage', err); }
+      setDraft('');
+      bump(n => n + 1);
+    };
+    const requests = communityInvites();
+    const items = tab === 0 ? [{ kind: 'add', key: 'add', name: 'Add Friend' }, ...requests, ...list]
+      : tab === 4 ? requests : friendTabItems(tab, list);
+    // Groups con algún grupo: "Create Group Chat" arriba de todo, como Add Friend en Friends (sin grupos está el botón del aviso)
+    const nGroups = tab === 2 ? items.length : groupChats().length;
+    if (nGroups && tab === 2) items.unshift({ kind: 'add', key: 'newgroup', name: 'Create Group Chat' });
+    const cur = items.find(x => x.key === selId) || items[0];
+    const chatF = chatId == null ? null : typeof chatId === 'string' ? groupChats().find(x => x.key === chatId) || null : list.find(x => x.id === chatId);
+    const online = list.filter(x => x.state < 3).length;
+    const counts = [online, items.length, nGroups, items.length, requests.length];
+    const av = (src, cls) => src ? h('img', { className: cls, src, alt: '' }) : h('div', { className: cls });
+    let right;
+    if (chatF) {
+      const ch = friendChatObj(chatId);
+      const isGroup = typeof chatId === 'string';
+      const msgs = (ch?.chat_messages || []).filter(m => m && !m.eServerMsgType).slice(-80);
+      let myId = 0;
+      try { myId = hubW().friendStore.m_FriendsUIFriendStore.m_self.accountid; } catch (err) { anotar('FriendsPage', err); }
+      const queued = ch?.m_MessageSendQueue?.m_queue || [];
+      right = h('div', { className: 'xh-right xf-right xf-chat', style: kbH ? { height: kbH + 'px' } : undefined },
+        h('div', { className: 'xf-chead' },
+          av(chatF.small, 'xf-cavatar'),
+          h('div', { className: 'xf-text' }, h('span', { className: 'xf-cname' }, chatF.name), h('span', { className: 'xf-status', 'data-state': chatF.state }, chatF.status))),
+        h('div', { className: 'xf-msgs' },
+          msgs.length ? msgs.map((m, i) => {
+            const mine = m.unAccountID === myId;
+            const prev = msgs[i - 1];
+            const head = !prev || prev.unAccountID !== m.unAccountID || m.rtTimestamp - prev.rtTimestamp > 300;
+            return h('div', { key: m.rtTimestamp + ':' + (m.unOrdinal || 0) + ':' + i, className: 'xf-msg' + (mine ? ' mine' : '') + (head ? ' head' : '') },
+              head ? h('div', { className: 'xf-mwho' }, h('b', null, mine ? 'You' : isGroup ? (playerName(m.unAccountID) || 'Member') : chatF.name), h('span', null, chatTime(m.rtTimestamp))) : null,
+              h('div', { className: 'xf-mtext' }, chatText(m.strMessage)));
+          }) : h('div', { className: 'xf-mempty' }, ch && !ch.m_bReceivedChatLogs ? 'Loading…' : 'No messages yet. Say hi!'),
+          queued.some(q => q.eError) ? h('div', { className: 'xf-mfail' }, 'A message could not be sent.') : null,
+          ch?.is_friend_typing ? h('div', { className: 'xf-typing' }, chatF.name + ' is typing…') : null),
+        h(A.Focusable, { className: 'xf-compose', 'flow-children': 'row', onCancel: closeChat, onCancelActionDescription: 'Back' },
+          h('div', { className: 'xf-input', onKeyDownCapture: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); send(); } } },
+            h(A.TextField, {
+              value: draft, placeholder: 'Write a message…', bShowClearAction: false,
+              // Enter del teclado en pantalla de Steam (no llega como tecla al <input>): manda el mensaje
+              onEnterKeyPress: () => send(), strEnterKeyLabel: 'Send',
+              onChange: e => { setDraft(e.target.value); try { friendChatObj(chatRef.current)?.OnTyping(); } catch (err) { anotar('FriendsPage', err); } },
+            })),
+          h(A.Focusable, { className: 'xf-send' + (draft.trim() ? '' : ' off'), noFocusRing: true, onMouseMove: hubHover,
+            onActivate: send, onOKActionDescription: 'Send' }, 'Send')));
+    }
+    const empty = ['No friends yet', 'No favorites yet. Add friends to your favorites in Steam.', '', 'No recent chats', 'No pending friend requests'][tab];
+    const groupPage = x => { try { A.Navigation.NavigateToSteamWeb('https://steamcommunity.com/gid/' + x.sid); } catch (err) { anotar('FriendsPage', err); } };
+    const addFriend = () => W.SteamUIStore.WindowStore.GamepadUIMainWindowInstance.m_Navigator.Invites();
+    const viewProfile = x => {
+      // Los SteamID de 64 bits no se pueden representar con Number.
+      const id = Number(x.id);
+      if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) return;
+      const sid = x.f?.steamid?.ConvertTo64BitString?.() || String(76561197960265728n + BigInt(id));
+      webTitle = 'profile'; webTitleAt = performance.now();
+      A.Navigation.NavigateToSteamWeb('https://steamcommunity.com/profiles/' + sid);
+    };
+    const filter = () => switchTab(tab === 1 ? 0 : 1);
+    const filterActions = tab < 2 ? { onSecondaryButton: filter, onSecondaryActionDescription: tab === 1 ? 'All Friends' : 'Favorites' } : {};
+    const createGroup = () => { if (!createGroupChat(pageRef.current?.ownerDocument.defaultView || window)) { qgFriendsOk = true; try { W.SteamUIStore.WindowStore.GamepadUIMainWindowInstance.MenuStore.OpenQuickAccessMenu(3); } catch (err) { anotar('FriendsPage', err); } qgFriendsOk = false; } };
+    // Groups sin chats de grupo: el mismo aviso que el panel de amigos de Steam y su botón para crear uno
+    if (profile) {
+      const person = list.find(x => x.id === profile.id) || profile;
+      return h('div', {className:'x360-page x360-hub x360-friends xf-profile','data-x360-skip':'',ref:pageRef},
+        h(FriendProfile,{person,
+          onBack:removed => {
+            restore.current = removed ? 'add' : person.key;
+            setList(friendList()); setSelId(restore.current); setProfile(null);
+          },
+          onMessage:() => { setProfile(null); openChat(person.id); },
+          onView:() => viewProfile(person)}));
+    }
+    const noGroups = tab === 2 && !items.length;
+    const people = items.filter(x => x.kind === 'friend');
+    const selected = people.indexOf(cur);
+    const position = selected >= 0 ? (selected + 1) + ' of ' + people.length : '';
+    const start = windowStart(items.indexOf(cur), items.length);
+    return h('div', { className: 'x360-page x360-hub x360-friends', 'data-x360-skip': '', 'data-chat': chatF ? '1' : '0', ref: pageRef },
+      h('div', { className: 'xf-community-tabs' },
+        ...friendTabsShown(tab).map(n => {
+          const active = tab === n, title = FRIEND_TABS[n] + ' (' + counts[n] + (n === 0 ? ' Online' : '') + ')';
+          return h('button', { key: n, type: 'button', tabIndex: -1, 'data-tab': n,
+            'aria-pressed': active, 'aria-label': title,
+            onMouseDown: e => e.preventDefault(), onClick: () => active && tab < 2 ? filter() : switchTab(n) },
+            h('span', null, active ? title : counts[n]));
+        })),
+      h('div', { className: 'xh-left' },
+        h(A.Focusable, { key: 'tab' + tab, className: 'xh-opts xf-list', 'data-tab': tab, 'flow-children': 'column', onCancel: chatF ? closeChat : undefined },
+          items.length ? items.map(x => h(A.Focusable, {
+            key: x.key, 'data-kind': x.kind, 'data-key': x.key, 'data-id': x.kind === 'friend' ? x.id : undefined, 'data-state': x.state,
+            className: 'xh-opt' + (cur?.key === x.key ? ' sel' : '') + ((x.kind === 'friend' ? x.id : x.key) === chatId ? ' chat' : ''), noFocusRing: true, onMouseMove: hubHover,
+            onActivate: () => x.key === 'newgroup' ? createGroup() : (x.kind === 'add' || x.kind === 'invite') ? addFriend() : x.kind === 'clan' ? groupPage(x) : x.kind === 'friend' && tab !== CHAT_TAB ? setProfile(x) : openChat(x.kind === 'group' ? x.key : x.id),
+            onOKActionDescription: x.key === 'newgroup' ? 'Select' : x.kind === 'add' ? 'Add Friend' : x.kind === 'invite' ? 'View Requests' : x.kind === 'clan' ? 'View Group' : x.kind === 'friend' && tab !== CHAT_TAB ? 'View Profile' : 'Send Message', ...filterActions,
+          }, av(x.small, 'xf-thumb'), h('div', { className: 'xf-text' },
+            h('span', { className: 'xf-name' }, x.name),
+            x.kind === 'friend' && !chatF ? h('span', {className:'xf-detail'},friendSubtitle(x)) : null, h('span', { className: 'xf-status', title: x.rich || x.status }, !chatF && x.kind === 'friend' && x.state === 0 && x.game ? x.game : x.status)), shineEl(h)))
+            : noGroups
+              ? h('div', { className: 'xf-nogroups' },
+                h('div', null, 'Any group chats you are part of will be listed here.'),
+                h('div', null, 'You can start a chat with friends.'),
+                h(A.Focusable, { className: 'xf-create', noFocusRing: true, onMouseMove: hubHover, onActivate: createGroup, onOKActionDescription: 'Select' }, 'Create Group Chat'))
+              : h(A.Focusable, { className: 'xh-opt xf-none', noFocusRing: true, onActivate: tab === 1 ? filter : addFriend, onOKActionDescription: tab === 1 ? 'All Friends' : 'Add Friend' }, h('span', null, empty))),
+        h('div', { className: 'xf-count' }, chatF ? FRIEND_TABS[tab] : position,
+          !chatF ? h('span', {'aria-hidden':true},(start > 0 ? '▲  ' : '') + (items.length > start + 8 ? '▼' : '')) : null)),
+      right);
+  }

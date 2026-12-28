@@ -1,0 +1,58 @@
+  // Marcas de la pantalla, vigilantes de cambios y lo que se pone en marcha al final.
+  let dialogFrame = 0;
+  const DIALOG_SEL = [S('.GamepadDialogOverlay'), S('.BasicContextMenuContainer'), S('.contextMenuContents'), S('.ModalOverlayContent'), S('.VirtualKeyboardContainer')].join(', ');
+  const isDialogNode = n => n.nodeType === 1 && (n.matches(DIALOG_SEL) || !!n.querySelector(DIALOG_SEL));
+  function raizMarcas() {
+    if (!root) return;
+    const poner = (n, on) => { if (root.hasAttribute(n) !== on) root.toggleAttribute(n, on); };
+    const marcar = (sel, n, dentro) => { for (const e of document.querySelectorAll(sel)) { const on = !!e.querySelector(dentro); if (e.hasAttribute(n) !== on) e.toggleAttribute(n, on); } };
+    marcar(S('#Main .GamepadPage'), 'data-x360-mandos', S(':scope > .Container > svg.ControllerOutline'));
+    marcar(S('.BasicContextMenuContainer'), 'data-x360-share', S(':scope > .ShareSheet'));
+    poner('data-x360-friends', !!document.querySelector('#Main .x360-friends'));
+    poner('data-x360-visor', root.hasAttribute('data-x360-foto') && !!document.querySelector(S('#Main .OpenedItemContainer .FocusedScreenshot')));
+  }
+  const dialogObserver = new MutationObserver(muts => {
+    try { raizMarcas(); } catch (err) { anotar('26-arranque', err); }
+    if (root?.dataset.blade === '4') try { sysPrev(document.querySelector(S('#Main .PagedSettingsDialog_PageList'))); } catch (err) { anotar('26-arranque', err); }
+    if (root?.dataset.blade === '4' && !root.hasAttribute('data-x360-off') && !sysFrame) {
+      sysFrame = requestAnimationFrame(() => { sysFrame = 0; try { sysCats(); sysIcons(); } catch (err) { anotar('26-arranque', err); } });
+    }
+    for (const m of muts) {
+      for (const n of m.removedNodes) {
+        if (n.nodeType !== 1 || n.hasAttribute?.('data-x360-mb-out')) continue;
+        const els = n.matches?.('[data-x360-mb]:not([data-x360-mb-out])') ? [n] : [...(n.querySelectorAll?.('[data-x360-mb]:not([data-x360-mb-out])') || [])];
+        for (const el of els) try { mbLeaveGhost(el); } catch (err) { anotar('26-arranque', err); }
+      }
+    }
+    if (dialogFrame) return;
+    // también al cerrarse algo (submenú de un cartel: vuelve el título del menú en el mismo cuadro)
+    if (!muts.some(m => [...m.addedNodes].some(isDialogNode) || [...m.removedNodes].some(isDialogNode))) return;
+    try { styleContextMenus(); } catch (err) { anotar('26-arranque', err); }
+    dialogFrame = requestAnimationFrame(() => { dialogFrame = 0; centerDialogs(); });
+  });;
+  dialogObserver.observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', () => requestAnimationFrame(centerDialogs));
+  const dialogTimer = setInterval(() => {
+    // Montar también durante la entrada. Una sola revisión por cuadro, incluso en frío.
+    if (!mediaFrame && (mediaGrid360 || emptyVideos || currentPath() === '/media/grid')) scheduleMediaGrid();
+    if (root?.hasAttribute('data-x360-band-hide') || animBusy()) return;
+    centerDialogs(); styleQuickGuide();
+    try { styleGuide(); } catch (err) { anotar('26-arranque', err); }
+    try { styleContextMenus(); } catch (err) { anotar('26-arranque', err); }
+    try { arrangeFooter(); } catch (err) { anotar('26-arranque', err); }
+    try { hookStoreGlass(); } catch (err) { anotar('26-arranque', err); }
+    const search = document.querySelector('#header input'); // sin .SearchBox: Millennium no la traduce pegada (2026-12-16)
+    if (search && search.spellcheck) search.spellcheck = false;
+  }, 150);
+  let queued = false;
+  const observer = new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => { queued = false; sync(); }, 120);
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  const timer = setInterval(() => { if (animBusy()) return; sync(); stylePopups(); styleToasts(); centerDialogs(); }, 1000);
+  window.addEventListener('pagehide', () => { observer.disconnect(); dialogObserver.disconnect(); clearInterval(timer); clearInterval(dialogTimer); }, { once: true });
+  sync();
+  stylePopups();
+  try { juegoStart(); } catch (err) { anotar('26-arranque', err); }

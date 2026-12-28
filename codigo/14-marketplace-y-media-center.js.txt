@@ -1,0 +1,90 @@
+  const STORE = 'https://store.steampowered.com/';
+  const MARKET_TILES = [
+    { label: 'Spotlight', icon: 'ico_64x_FeaturedDownloads.png', url: STORE },                 // portada de la tienda
+    { label: 'New Arrivals', icon: 'ico_64x_NewArrivals.svg', url: STORE + 'explore/new/' },   // lo nuevo
+    { label: 'Game Store', icon: 'ico_64x_Controller.png', url: STORE + 'search/?category1=998' }, // juegos
+    { label: 'Video Store', icon: 'ico_96x_DVD.png', url: STORE + 'search/?category1=992' },   // videos y películas
+  ];
+  function MarketAd(props) {
+    const R = hubW().SP_REACT, h = R.createElement;
+    const [own, setOwn] = R.useState(null);
+    return h(R.Fragment, null,
+      own !== false ? h('img', { className: 'xk-own', src: BASE + 'imagenes/' + props.own, alt: '', onLoad: () => setOwn(true), onError: () => setOwn(false) }) : null,
+      own ? null : props.fallback);
+  }
+  function MarketPage() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const n = MARKET_TILES.length, total = n + 3 + 2;
+    const first = Math.min(hubSels[MARKET_HUB] || 0, total - 1);
+    const [sel0, setSel] = R.useState(first);
+    const pageRef = R.useRef(null);
+    const sel = useHeaderFocus(R, pageRef) ? -1 : sel0; // en la barra de arriba no queda nada marcado acá
+    useHubPlace(R, pageRef);
+    R.useEffect(() => { hubFocus(() => pageRef.current?.querySelectorAll('.xk-item')[first]); }, []);
+    useFocusIn(R, pageRef, e => {
+      const it = e.target.closest?.('.xk-item');
+      const i = it ? [...pageRef.current.querySelectorAll('.xk-item')].indexOf(it) : -1;
+      if (i >= 0) { hubSels[MARKET_HUB] = i; setSel(i); }
+    });
+    const web = url => subEnter(() => A.Navigation.NavigateToSteamWeb(url));
+    const rows = [
+      { label: 'Redeem Code', go: () => web(STORE + 'account/redeemwalletcode') },
+      { label: 'Active Downloads', go: () => subEnter(() => { try { instance().m_Navigator.Downloads(); } catch { A.Navigation.Navigate('/library/downloads'); } }) },
+      { label: 'Account Management', go: () => web(STORE + 'account/') },
+    ];
+    const item = (i, extra, children, go) => h(A.Focusable, Object.assign({
+      key: i, className: 'xk-item ' + extra + (sel === i ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+      onActivate: go, onOKActionDescription: 'Select', onCancel: () => {},
+    }), [].concat(children, shineEl(h)));
+    // Renglones: líneas, brillo e íconos de blademp (btn_1line_icon) en imagenes\360\marketplace-menu-*.png, corridos a la
+    // izquierda por blades.css (en el archivo estaban a la derecha, en 355,303).
+    const P = BASE + 'imagenes/360/', st = sel >= n && sel < n + 3 ? String(sel - n) : 'no';
+    useXuFade(R, pageRef, st);
+    return h('div', { className: 'x360-page x360-hub x360-market xui mk07', 'data-x360-skip': '', 'data-hub': 'marketplace', ref: pageRef },
+      ['no', '0', '1', '2'].map(s => h('img', { key: s, className: 'xu-st' + (st === s ? ' on' : ''), src: P + 'marketplace-menu-' + s + '.png', alt: '' })),
+      hubIcons(h, P, HUB_ICONS.marketplace, st),
+      h(A.Focusable, { className: 'xk-cols', 'flow-children': 'row' },
+        h(A.Focusable, { className: 'xk-left', 'flow-children': 'column' },
+          h(A.Focusable, { className: 'xk-tiles', 'flow-children': 'column' },
+            MARKET_TILES.map((t, i) => item(i, 'xk-tile', [h('b', { key: 'b', className: 'xk-band' }), h('img', { key: 'i', className: 'xk-ico', src: P + t.icon, alt: '' }), h('span', { key: 's' }, t.label)], () => web(t.url)))),
+          h(A.Focusable, { className: 'xh-opts xk-rows', 'flow-children': 'column' },
+            rows.map((r, j) => item(n + j, 'xh-opt xk-row', [h('span', { key: 's' }, r.label)], r.go)))),
+        h(A.Focusable, { className: 'xk-right', 'flow-children': 'column' },
+          item(n + 3, 'xk-feature', [h(MarketAd, { key: 'a', own: 'marketplace-banner.png', fallback: h(R.Fragment, null,
+            h('img', { className: 'xk-ad', src: P + 'marketplace-ad.png', alt: '' }),
+            h('div', { className: 'xk-rings' }, [0, 1, 2, 3, 4].map(k => h('i', { key: k })))) })], () => web(STORE)),
+          item(n + 4, 'xk-small', [h(MarketAd, { key: 'a', own: 'marketplace-banner-2.png', fallback: h('img', { className: 'xk-ad', src: P + 'home-ad.png', alt: '' }) })], () => web(STORE + 'specials')))));
+  }
+  // ── Media Center (Media): como la 360 (download\2407_WaitingScreen.xur y 2413_UnableToConnect.xur). Primero "Finding Windows
+  // Media Center PC" con la animación de carga y X = Cancel; a los 6s "Can't Contact PC" con Try again y Network Settings.
+  // En Steam no hay Media Center: nunca encuentra nada, igual que una 360 sin PC.
+  let wmcTitle = '', wmcFinding = false;
+  function WmcPage() {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const [st, setSt] = R.useState('find');
+    const pageRef = R.useRef(null);
+    useHubPlace(R, pageRef);
+    const back = () => { try { A.Navigation.NavigateBack(); } catch (err) { anotar('WmcPage', err); } };
+    R.useEffect(() => {
+      const show = (t, finding) => { wmcTitle = t; wmcFinding = finding; try { sync(); } catch (err) { anotar('WmcPage', err); } try { arrangeFooter(); } catch (err) { anotar('WmcPage', err); } };
+      if (st !== 'find') { show("Can't Contact PC", false); hubFocus(() => pageRef.current?.querySelector('.xw-btn')); return; }
+      show('', true);
+      hubFocus(() => pageRef.current?.querySelector('.xw-wait'));
+      const t = setTimeout(() => setSt('fail'), 6000);
+      return () => clearTimeout(t);
+    }, [st]);
+    R.useEffect(() => () => { wmcFinding = false; }, []);
+    const btn = (label, go) => h(A.Focusable, { key: label, className: 'xw-btn', noFocusRing: true, onMouseMove: hubHover,
+      onActivate: go, onOKActionDescription: 'Select', onSecondaryButton: back, onSecondaryActionDescription: 'Cancel' }, h('span', null, label), shineEl(h));
+    return h('div', { className: 'x360-page x360-wmc', 'data-x360-skip': '', 'data-st': st, ref: pageRef },
+      st === 'find'
+        ? h(A.Focusable, { className: 'xw-wait', noFocusRing: true, onActivate: () => {}, onOKActionDescription: '',
+          onSecondaryButton: back, onSecondaryActionDescription: 'Cancel' },
+          h('div', { className: 'xw-text' }, 'Finding Windows Media Center PC'),
+          h('div', { className: 'xw-spin', dangerouslySetInnerHTML: { __html: LOADING_SVG } }))
+        : h(A.Focusable, { className: 'xw-fail', 'flow-children': 'column' },
+          h('div', { className: 'xw-body' }, "Your console can't contact your PC with Windows Media Center. Make sure your PC is on and connected to the network."),
+          h('div', { className: 'xw-btns' },
+            btn('Try again', () => setSt('find')),
+            btn('Network Settings', () => { try { A.Navigation.Navigate('/settings/internet'); } catch (err) { anotar('WmcPage', err); } }))));
+  }

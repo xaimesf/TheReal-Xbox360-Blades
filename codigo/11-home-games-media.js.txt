@@ -1,0 +1,167 @@
+  // Los menús de Home, Games y Media (HubPage).
+  function hubOpts(hub, A) {
+    const I = A.IconsModule || {};
+    // liveSignedInUI.xur: Messages, Friends, Chat and IM y el cartel (ad). here = abre un panel encima, sin cambiar de pantalla
+    if (hub === HOME_HUB) {
+      const friends = tab => N => { friendsTab = tab; N.Navigate(FRIENDS_PATH); friendsSwitch?.(tab); };
+      return [
+        { label: 'Notifications', here: openHomeNotifications },
+        { label: 'Friends', path: FRIENDS_PATH, nav: friends(0) },
+        { label: 'Chat and IM', path: FRIENDS_PATH, nav: friends(3) },
+        { label: 'Xbox LIVE', ad: true, nav: N => N.NavigateToSteamWeb(STORE) },
+      ];
+    }
+    // mediaSignedIn.xur: Music, Pictures, Videos, Video Store y Media Center, con lo equivalente de Steam
+    if (hub === MEDIA_HUB) {
+      const grid = (title, mediaType) => () => {
+        mediaTitle = title;
+        // (2026-12-18) marca para blades.css: la grilla de Steam no se ve hasta que la de la 360 esté armada (data-xp)
+        root?.setAttribute('data-x360-mgrid', ''); picRetry = 0;
+        try { instance().m_Navigator.Media.Grid({ state: { filter: { listSource: { type: 'recents' }, mediaType, uploadStatus: 'all' } } }); }
+        catch { A.Navigation.Navigate('/media/grid'); }
+      };
+      return [
+        { label: 'Music', path: MUSIC_PATH, desc: 'Turn Steam into a music player.' },
+        { label: 'Pictures', nav: grid('pictures', 'screenshot'), desc: 'Show pictures on your TV.' },
+        { label: 'Videos', nav: grid('videos', 'clip'), desc: 'Watch the clips you recorded in your games.' },
+        { label: 'Video Store', nav: N => N.NavigateToSteamWeb(STORE + 'search/?category1=992'), desc: 'Get the latest in video and entertainment from the Steam Store.' },
+        // como en la 360: busca una PC con Windows Media Center y avisa que no la encuentra (WmcPage)
+        { label: 'Media Center', path: WMC_PATH, desc: 'Connect or set up Media Center Extender.\n• Live & recorded TV\n• On-demand movies\n• Music and photos' },
+      ];
+    }
+    return [
+      { label: 'Games Library', icon: I.Controller, path: '/library/tab/AllGames',
+        title: 'My Games', desc: 'Play games from your library.\n• All Games\n• Favorites\n• Recently Downloaded\n• Demos' },
+      { label: 'Achievements', icon: I.SteamAchievements || I.Achievement, path: ACH_PATH,
+        title: 'Achievements', desc: 'Track your gaming accomplishments.' },
+      { label: 'Played Games', icon: I.Controller, path: PLAYED_PATH, title: 'Played Games', desc: 'Review your game history.' },
+    ];
+  }
+  function gamerCardContents(h, name, avatar, fields) {
+    return [
+      h('i', { className: 'xg-sh1' }), h('i', { className: 'xg-sh2' }), h('i', { className: 'xg-hi' }, h('i', { className: 'xg-shine' })),
+      h('i', { className: 'xg-band' }), h('i', { className: 'xg-line' }), h('i', { className: 'xg-mark' }),
+      h('div', { className: 'xg-name' }, name),
+      h('div', { className: 'xg-tile' }, avatar ? h('img', { src: avatar, alt: '' }) : null),
+      ...fields.flatMap(([label, value], i) => [
+        h('div', { className: 'xg-l xg-r' + (i + 1) }, label),
+        h('div', { className: 'xg-v xg-r' + (i + 1) }, String(value))
+      ])
+    ];
+  }
+  function hubCard(h, stats, A, on, hub) {
+    const open = () => {
+      hubBack = hub;
+      subEnter(() => { const G = window.opener || window; webTitle = 'profile'; webTitleAt = performance.now(); A.Navigation.NavigateToSteamWeb('https://steamcommunity.com/profiles/' + G.App.m_CurrentUser.strSteamID); });
+    };
+    return h(A.Focusable, { className: 'xh-card' + (on ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+          onActivate: open, onOKActionDescription: 'Select', onCancel: () => {} },
+          ...gamerCardContents(h, stats.name, stats.avatar, [
+            ['Games', stats.games], ['Achievements', stats.unlocked.toLocaleString('en-US')], ['Perfect Games', stats.perfect]
+          ]));
+  }
+  // El buscador comparte el foco con el mando de Steam. Conservar la última
+  // opción para volver, pero apagar todos los resaltados mientras se escribe.
+  const SEARCH_FOCUS = S('#header .SearchAndTitleContainer:is(:focus-within, .gpfocus, .gpfocuswithin)');
+  const HEADER_FOCUS = SEARCH_FOCUS + ', #header .gpfocus';
+  function useHeaderFocus(R, pageRef) {
+    const [search, setSearch] = R.useState(false);
+    R.useLayoutEffect(() => {
+      const doc = pageRef.current?.ownerDocument;
+      if (!doc) return;
+      const update = () => setSearch(!!doc.querySelector(HEADER_FOCUS));
+      const header = doc.querySelector('#header');
+      const observer = new doc.defaultView.MutationObserver(update);
+      if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+      doc.addEventListener('focusin', update, true);
+      doc.addEventListener('focusout', update, true);
+      update();
+      return () => {
+        observer.disconnect();
+        doc.removeEventListener('focusin', update, true);
+        doc.removeEventListener('focusout', update, true);
+      };
+    }, []);
+    return search;
+  }
+  function HubPage(props) {
+    const W = hubW(), A = W.MILLENNIUM_API, R = W.SP_REACT, h = R.createElement;
+    const hub = props?.hub || HUB_PATH;
+    const opts = hubOpts(hub, A);
+    const first = Math.max(0, Math.min(hubSels[hub] || 0, opts.length - 1));
+    // la tarjeta va elegida al llegar; solo al volver con B de una pantalla de este menú queda lo que estaba elegido
+    const [cardFirst] = R.useState(() => { const back = hubBack === hub; hubBack = null; return !back || hubSels[hub] === -1; });
+    const [onCard, setOnCard] = R.useState(cardFirst);
+    const firstEl = () => cardFirst ? pageRef.current?.querySelector('.xh-card') : pageRef.current?.querySelectorAll('.xh-opt')[first];
+    const [sel0, setSel] = R.useState(first);
+    const sel = Math.min(sel0, opts.length - 1);
+    const [stats] = R.useState(hubStats);
+    // ojo: no pasarle ref a los Focusable de Steam (pisa el suyo y la opción queda fuera de la navegación)
+    const pageRef = R.useRef(null);
+    useHubPlace(R, pageRef);
+    R.useEffect(() => {
+      hubFocus(firstEl);
+      // al llegar con LT/RT Steam a veces ponía el foco en Open Tray (y A abría la bandeja en vez de la opción): los
+      // primeros 600ms el foco va a la opción recordada
+      const t0 = performance.now();
+      (function tick() {
+        const page = pageRef.current;
+        const act = page?.ownerDocument.activeElement;
+        if (act?.closest?.('.xh-tray') && page.contains(act)) firstEl()?.focus();
+        if (performance.now() - t0 < 600) setTimeout(tick, 40);
+      })();
+    }, []);
+    // la opción elegida se sigue con 'focusin' del DOM: el onFocus de los Focusable de Steam a veces no llega y el
+    // resaltado se quedaba trabado en la otra opción
+    const searching = useHeaderFocus(R, pageRef);
+    const [onTray, setOnTray] = R.useState(false);
+    const [tray, setTray] = R.useState(trayOpen);
+    useFocusIn(R, pageRef, e => {
+      if (e.target.closest?.('.xh-card')) { hubSels[hub] = -1; setOnCard(true); setOnTray(false); return; }
+      if (e.target.closest?.('.xh-tray')) { setOnTray(true); setOnCard(false); return; }
+      const opt = e.target.closest?.('.xh-opt');
+      const i = opt ? [...pageRef.current.querySelectorAll('.xh-opt')].indexOf(opt) : -1;
+      if (i >= 0) { hubSels[hub] = i; setSel(i); setOnTray(false); setOnCard(false); }
+    });
+    // Menús de Home, Games y Media 1:1 con la 360: gamesSignedIn.xur / mediaSignedIn.xur (contenedor de 700x445) y skin.xur. Las
+    // líneas, el brillo de la elegida, la curva y la bandeja son imágenes sacadas de esos datos (imagenes\360,
+    // <menu>-menu-<estado>.png); los íconos van aparte (hubIcons); acá van los textos y el foco, en las posiciones originales.
+    const P = BASE + 'imagenes/360/', st = searching || onCard || onTray || opts[sel].ad ? 'no' : String(sel), name = hub.split('/').pop();
+    useXuFade(R, pageRef, st + '|' + (onTray && !searching ? 1 : 0));
+    return h('div', { className: 'x360-page x360-hub xui', 'data-x360-skip': '', 'data-hub': name, ref: pageRef },
+      ['no', ...opts.filter(o => !o.ad).map((_, i) => String(i))].map(n => h('img', { key: n, className: 'xu-st' + (st === n ? ' on' : ''), src: P + name + '-menu-' + n + '.png', alt: '' })),
+      ['0', '1'].map(n => h('img', { key: 't' + n, className: 'xu-st' + ((onTray && !searching ? '1' : '0') === n ? ' on' : ''), src: P + 'tray-' + n + '.png', alt: '' })),
+      hubIcons(h, P, HUB_ICONS[name], st),
+      h('img', { className: 'xu-logo', src: P + (hub === HOME_HUB ? 'liveLogo.png' : 'xboxLogo.png'), alt: '' }),
+      hubCard(h, stats, A, onCard && !searching, hub),
+      h(A.Focusable, { className: 'xh-opts', 'flow-children': 'column' },
+        opts.map((o, i) => h(A.Focusable, {
+          key: o.label, className: 'xh-opt' + (o.ad ? ' xu-ad' : '') + (sel === i && !searching && !onTray && !onCard ? ' sel' : ''), noFocusRing: true, onMouseMove: hubHover,
+          onActivate: () => { if (o.here) o.here(); else { hubBack = hub; subEnter(() => { if (o.nav) o.nav(A.Navigation); else A.Navigation.Navigate(o.path); }, !o.nav && !!o.path && FULL_PATH(o.path), o.path === FRIENDS_PATH); } },
+          onOKActionDescription: 'Select', onCancel: () => {},
+        }, o.ad ? h('img', { src: BASE + 'imagenes/home-banner.png', alt: o.label, onError: e => { const im = e.currentTarget; if (!im.src.endsWith('home-ad.png')) im.src = P + 'home-ad.png'; } })
+          : h('span', null, o.label), shineEl(h)))),
+      hub === HOME_HUB || onCard ? h('div', { className: 'xu-head' }, 'Xbox Live') : null,
+      h('div', { className: 'xh-desc' + (onCard && hub !== HOME_HUB ? ' xu-live' : '') }, hub === HOME_HUB || onCard ? 'Games. Tournaments. Entertainment. All the rewards. Endless possibilities. What are you waiting for?' : opts[sel].desc),
+      h(A.Focusable, {
+        className: 'xh-tray' + (onTray && !searching ? ' sel' : ''), 'data-open': tray ? '1' : '0', noFocusRing: true, onMouseMove: hubHover,
+        onActivate: () => { trayOpen = !trayOpen; setTray(trayOpen); },
+        onOKActionDescription: tray ? 'Close Tray' : 'Open Tray', onCancel: () => {},
+      }, h('span', { className: 'xu-tray' }, tray ? 'Close Tray' : 'Open Tray'), shineEl(h)));
+  }
+  const HUB_ICONS = {
+    games: [[8, 130, 'ico_32x_arcade.png'], [8, 175, 'ico_32x_achievements_white.png'], [8, 220, 'ico_32x_myGames.png']],
+    home: [[7, 130, 'qg-notifications.png'], [8, 176, 'ico_32x_Friend.png'], [8, 220, 'ico_32x_messenger.png']],
+    media: [[8, 130, 'ico_32x_MusicDisk.png'], [8, 175, 'ico_32x_DigitalCamera.png'], [8, 220, 'ico_64x_TrailersFolder_white.png'],
+      [8, 265, 'ico_32x_marketplace.png'], [8, 310, 'ico_32x_MCX.png']],
+    // renglones del Marketplace 2007 (blades.css los corre -355/-8 igual que las imágenes)
+    marketplace: [[355, 303, 'ico_64x_PrepaidCard.png'], [355, 348, 'ico_32x_ActiveDownloads.png'], [355, 393, 'ico_64x_Memberships.png']],
+  };
+  function hubIcons(h, P, list, st) {
+    return (list || []).map(([x, y, f], i) => h('img', { key: 'ico' + i, className: 'xu-ico' + (st === String(i) ? ' sel' : ''),
+      src: P + f, alt: '', style: { '--x': x, '--y': y } }));
+  }
+  let trayOpen = false;
+  let hubBack = null; // menú desde el que se entró a una pantalla (al volver con B, ver HubPage)
+  let webTitle = null, webTitleAt = 0; // título de una página web abierta desde un menú (el perfil); se borra al salir de /steamweb
+

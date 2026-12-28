@@ -1,0 +1,246 @@
+  // Cada cambio de página de Steam: qué blade, qué título y qué color van (sync).
+  // apenas cambia la página (sin esperar los 120ms del observador): así el color y las blades arrancan junto con Steam
+  let hookedHistory = null;
+  // En Windows, conservar la ficha montada al arrancar el juego. La X y
+  // Resume los actualiza Steam cuando cambia el estado del proceso.
+  function hookGameLaunch(inst) {
+    if (!inst || inst.Navigate?.__x360Launch || typeof inst.Navigate !== 'function') return;
+    const navigate = inst.Navigate;
+    function navigateFromGame(path, ...args) {
+      if (path === '/apprunning') {
+        try {
+          const store = (window.opener || window).SteamUIStore || window.SteamUIStore;
+          const from = this.m_history?.location?.pathname || '';
+          const game = /^\/library\/app\/(\d+)\/?$/.exec(from);
+          const id = Number(store?.MainRunningApp?.appid || store?.MainRunningAppID);
+          if (this === inst && root && !root.hasAttribute('data-x360-off') &&
+              !this.IsAnyVRWindow?.() && store?.GetWindowForRunningAppNavigation?.() === inst) {
+            if (game && (!id || id === Number(game[1]))) return;
+            // Acceso directo desde la biblioteca o desde una blade.
+            if (id > 0 && Number.isSafeInteger(id) && (game || GAMELIB.test(from) || from === HOME_HUB || from === '/x360/games'))
+              path = '/library/app/' + id;
+          }
+        } catch { /* Ante cambios de Steam, conservar su navegación habitual. */ }
+      }
+      return navigate.call(this, path, ...args);
+    }
+    navigateFromGame.__x360Launch = true;
+    inst.Navigate = navigateFromGame;
+    window.addEventListener('pagehide', () => {
+      if (inst.Navigate === navigateFromGame) inst.Navigate = navigate;
+    }, { once:true });
+  }
+  // (2026-12-25) la foto a pantalla completa esconde la interfaz solo con su ruta: al volver con B, Steam deja la foto vieja en
+  // la página hasta el próximo botón y todo quedaba sin barras ni fondo
+  function fotoRuta(p) {
+    const on = /^\/media\/item\/screenshot\//.test(p || '');
+    if (root && on !== root.hasAttribute('data-x360-foto')) { root.toggleAttribute('data-x360-foto', on); try { raizMarcas(); } catch (err) { anotar('fotoRuta', err); } }
+  }
+  // al abrirla desde un aviso a veces el mando se quedaba en el menú de atrás: B no la cerraba y arriba/abajo movían la lista
+  // de System. Se lo damos a la foto apenas Steam la arma, y ahí se termina.
+  function fotoFoco(p) {
+    const t0 = performance.now();
+    (function tick() {
+      if (currentPath() !== p || performance.now() - t0 > 4000) return;
+      const box = [...document.querySelectorAll(S('#Main .OpenedItemContainer'))].pop(), now = steamNavNode();
+      if (box && now !== undefined) {
+        if (now?.isConnected && box.contains(now)) return;
+        try { navNodeFor(box)?.BTakeFocus?.(hubW().FocusNavController.m_navigationSource?.Value?.eActivationSourceType || 1); } catch (err) { anotar('fotoFoco', err); }
+      }
+      setTimeout(tick, 80);
+    })();
+  }
+  // al volver de una foto el menú sigue armado (no corre su hubFocus) y el mando quedaba en el botón Share de la foto vieja
+  let fotoAntes = false;
+  function fotoVuelta(p) {
+    const foto = /^\/media\/item\//.test(p || ''), volvio = fotoAntes && !foto;
+    fotoAntes = foto;
+    if (foto) fotoFoco(p);
+    const hub = volvio && /^\/x360\/(home|games|media|marketplace)$/.exec(p)?.[1];
+    if (hub) hubFocus(() => {
+      if (currentPath() !== p) return null;
+      const page = [...document.querySelectorAll('.x360-page[data-hub="' + hub + '"]')].pop();
+      return page?.querySelector(':is(.xh-card, .xh-opt, .xh-tray, .xk-item).sel') || page?.querySelector('.xh-card, .xk-item');
+    });
+  }
+  const fotoAbierta = () => !!root?.hasAttribute('data-x360-foto');
+  function hookHistory() {
+    const inst = instance(), h = inst?.m_history;
+    try { hookGameLaunch(inst); } catch (err) { anotar('hookHistory', err); }
+    if (!h?.listen || h === hookedHistory) return;
+    hookedHistory = h;
+    try {
+      h.listen((loc, accion) => {
+        try { juegoDesdeRuta(loc, accion); } catch (err) { anotar('hookHistory', err); }
+        try {
+          const p = currentPath();
+          fotoRuta(p);
+          fotoVuelta(p);
+          if (mediaGrid360 || mediaGridReturn) mediaGridRoute(p);
+          if (p === HOME_HUB && root?.hasAttribute('data-x360-community')) closeCommunity();
+          const sub = GAMELIB.test(p) || p === ACH_PATH || p === PLAYED_PATH || MEDIA_SUB.test(p) || FRIENDS_SUB.test(p) || MARKET_SUB.test(p);
+          if (root && root.hasAttribute('data-x360-sub') && !sub && !DETAIL_PAGES.test(p)) {
+            root.setAttribute('data-x360-hold', '');
+            setTimeout(() => root?.removeAttribute('data-x360-hold'), 600);
+          }
+        } catch (err) { anotar('hookHistory', err); }
+        setTimeout(() => { try { sync(); } catch (err) { anotar('hookHistory', err); } }, 0);
+      });
+    } catch (err) { anotar('hookHistory', err); }
+  }
+  function sync() {
+    hookHistory();
+    const found = document.querySelector(S('.BasicUiRoot'));
+    if (!found) return;
+    if (!nav) build();
+    ensureDefs(document);
+    if (found !== root || nav.parentElement !== found) {
+      root = found;
+      root.prepend(nav);
+      active = -1;
+    }
+    // La misma protección de arranque para fotos y clips, incluso desde la Guía.
+    const path = currentPath();
+    fotoRuta(path);
+    if (root.hasAttribute('data-x360-mgrid') !== (path === '/media/grid')) root.toggleAttribute('data-x360-mgrid', path === '/media/grid');
+    const off = !path || /^\/(login|init|oobe|update|shutdown|welcome)/.test(path) || !!instance()?.BViewingPreLoginRoute?.();
+    root.toggleAttribute('data-x360-off', off);
+    nav.hidden = off;
+    const launching = !off && path === '/apprunning';
+    if (launching) { pendingUntil = subEnterUntil = 0; webTitle = null; }
+    let hubsReady = false;
+    if (!off) { updateCard(); try { hubsReady = hubInstalled(); } catch (err) { anotar('sync', err); } try { guardSearch(); } catch (err) { anotar('sync', err); } try { keepSteamAudio(); } catch (err) { anotar('sync', err); } try { hookTriggers(); } catch (err) { anotar('sync', err); } }
+    // la Home de Steam se cambia por el menú de Home estilo 360 (al arrancar, desde el menú F1 "Home", etc.)
+    if (!off && hubsReady && /^\/library\/home\/?$/.test(path)) {
+      try { instance().m_history.replace(HOME_HUB); return; } catch (err) { anotar('sync', err); }
+    }
+    // Dentro de un juego las blades se van hacia los costados, como en la 360 (blades.css, data-x360-detail). En las
+    // pantallas internas de Games (la lista y Achievements) también: data-x360-sub marca esas (mismo modo, pero el
+    // contenido no sube hasta la banda como la página de un juego)
+    const gamelib = !off && GAMELIB.test(path);
+    const foto = !off && fotoAbierta();
+    const sub = foto ? root.hasAttribute('data-x360-sub') : !off && (gamelib || path === ACH_PATH || path === PLAYED_PATH || MEDIA_SUB.test(path) || FRIENDS_SUB.test(path) || MARKET_SUB.test(path)) && performance.now() >= pendingUntil;
+    // subEnter deja las blades afuera mientras Steam todavía no cambió de página; apenas la ruta cambia (llegó la pantalla
+    // nueva, o ya volviste con B) manda la ruta. Antes duraba 900ms fijos: si apretabas B antes, el menú volvía con las
+    // blades afuera hasta la próxima vez que entrabas.
+    if (subEnterUntil && path !== subEnterFrom) subEnterUntil = 0;
+    const detail = foto ? root.hasAttribute('data-x360-detail') : !off && (((DETAIL_PAGES.test(path) || sub) && performance.now() >= pendingUntil) || performance.now() < subEnterUntil);
+    const wasSub = root.hasAttribute('data-x360-sub');
+    if (sub !== wasSub) root.toggleAttribute('data-x360-sub', sub);
+    // Media Center: arriba va el logo de Windows Media Center en vez del reloj (blades.css), como en la 360
+    const wmc = !off && path === WMC_PATH;
+    if (wmc !== root.hasAttribute('data-x360-wmc')) root.toggleAttribute('data-x360-wmc', wmc);
+    const prevPath = glPrevPath;
+    if (path !== prevPath && /^\/library\/collection\//.test(prevPath || '') && /^\/library\/(tab\/|home|$)/.test(path)) sound('x360_back.wav');
+    // El arranque es transitorio. Mantener la selección guardada al entrar en la ficha.
+    if (!launching && path !== glPrevPath) glTrackPath(path, gamelib);
+    // cambio de pestaña dentro de Games (LB/RB): la lista entra deslizándose del mismo lado que el contenido de Steam
+    if (gamelib && prevPath !== path && GAMELIB.test(prevPath)) {
+      const idx = tabIndex();
+      tabSwap(glTabIdx >= 0 && idx >= 0 && idx < glTabIdx ? 'left' : 'right');
+    }
+    if (gamelib) glTabIdx = tabIndex();
+    if (gamelib !== root.hasAttribute('data-x360-gamelib')) {
+      root.toggleAttribute('data-x360-gamelib', gamelib);
+      if (gamelib) {
+        const refresh = () => {
+          if (currentPath() !== path || !root?.hasAttribute('data-x360-gamelib')) return;
+          try { gpUpdate(); } catch (err) { anotar('sync', err); }
+        };
+        requestAnimationFrame(refresh);
+        for (const delay of [100,300,600]) setTimeout(refresh,delay);
+      }
+      else {
+        root.removeAttribute('data-x360-list');
+        root.querySelector(':scope > #x360-library-tabs')?.remove();
+      }
+    } else if (gamelib) {
+      try { gpUpdate(); } catch (err) { anotar('sync', err); } // cambio de pestaña (LB/RB) sin que cambie lo elegido: la lista se entera acá
+    }
+    if (gamelib) { try { libTabsWatch(); } catch (err) { anotar('sync', err); } }
+    if (!subEnterUntil || performance.now() >= subEnterUntil) communityOpening = false;
+    if (!off && path === HOME_HUB && root.hasAttribute('data-x360-community') && !communityOpening) closeCommunity();
+    const community = !off && (FRIENDS_SUB.test(path) || communityOpening);
+    root.toggleAttribute('data-x360-community', community);
+    root.toggleAttribute('data-x360-invites', community && path === '/invites');
+    if (community) {
+      let sheet = nav.querySelector(':scope > .xf-sheet');
+      if (!sheet) nav.append(makeFriendSheet(nav.ownerDocument));
+      else updateSheet(sheet);
+    } else nav.querySelector(':scope > .xf-sheet')?.remove();
+    const wasDetail = root.hasAttribute('data-x360-detail');
+    if (detail !== wasDetail) {
+      root.toggleAttribute('data-x360-detail', detail);
+      // menú de Games ↔ lista/Achievements: como la 360, lo de adentro se va de golpe, las blades se mueven sobre el fondo
+      // solo y recién después aparece la pantalla nueva (antes las blades pasaban por encima de las dos páginas)
+      if (sub || wasSub) subSwap();
+      else if (!detail) {
+        stop2(); root.removeAttribute('data-x360-l2'); root.removeAttribute('data-x360-l3'); root.removeAttribute('data-x360-full');
+        // vuelven de la página de un juego a la misma blade (B o sus propiedades): las puntas de las barras con las blades
+        // (las propiedades no son de ninguna blade: -1, se queda la de antes)
+        { const nb = bladeForPath(path); if (nb < 0 || nb === active) bandFly(); }
+      }
+      // la barra de abajo cambia de ancho: se reacomodan los botones ya (sin esperar el repaso de cada 150ms)
+      requestAnimationFrame(() => { try { arrangeFooter(); } catch (err) { anotar('sync', err); } });
+    } else if (detail) {
+      // juego abierto desde una pantalla interna de la 1888 (3er nivel) y vuelta a esa pantalla
+      if (!sub && DETAIL_PAGES.test(path) && root.hasAttribute('data-x360-l2') && !subEnterUntil) level3(true);
+      else if (sub && root.hasAttribute('data-x360-l3')) level3(false);
+    }
+    const next = bladeForPath(path);
+    if (performance.now() < pendingUntil) { if (next === active) pendingUntil = 0; return; }
+    const ficha = detail && wasDetail && !sub && !foto && DETAIL_PAGES.test(path);
+    const keep = (sub || foto || ficha) && active >= 0 && next >= 0 && next !== active;
+    if (next >= 0 && next !== active && !keep) select(next, false, active < 0 ? undefined : detail && !wasDetail ? 'out' : !detail && wasDetail ? 'in' : undefined);
+    else if (active < 0) select(1);
+    // la página de logros lleva su propio título arriba, como en la 360
+    // (se borra al salir de la web; si la web todavía no llegó, se espera hasta 4 s)
+    if (webTitle && path === '/steamweb') webTitleAt = -1;
+    else if (webTitle && (webTitleAt < 0 || performance.now() - webTitleAt > 4000)) webTitle = null;
+    if (title && active >= 0 && !(foto && !sub)) {
+      let collectionName = '';
+      if (gamelib && path.startsWith('/library/collection/')) {
+        try { collectionName = hubW().collectionStore.GetCollection(decodeURIComponent(path.split('/')[3]))?.displayName || ''; } catch (err) { anotar('sync', err); }
+      }
+      const t = webTitle ? webTitle : path === PLAYED_PATH ? 'played games' : gamelib ? collectionName || 'my games' : path === ACH_PATH ? 'achievements' : path === MUSIC_PATH ? 'music' : path === WMC_PATH ? wmcTitle : /^\/media(\/|$)/.test(path) ? mediaKind()
+        : /^\/library\/downloads/.test(path) ? 'downloads'
+        : path === '/invites' ? 'add a friend' : path === FRIENDS_PATH ? (root.querySelector('#Main .xf-profile') ? 'profile' : 'community') : BLADES[keep ? next : active].label;
+      if (title.textContent !== t) title.textContent = t;
+    }
+    if (keep) { if (guideBlade < 0 && performance.now() - guideClickAt < 3000) guideBlade = next; } else guideBlade = -1;
+    if (active >= 0) bladeTint(/^\/library\/downloads/.test(path) ? '5' : String(BLADES[keep && (ficha || guideBlade === next) ? next : active].color));
+  }
+  let guideClickAt = 0, guideBlade = -1, guideCartelAt = -1e9;
+  function bladeTint(want) {
+    if (!root || root.dataset.blade === want) return;
+    const cs = getComputedStyle(root);
+    const info = { colors: ['--x360-bg-light', '--x360-bg-mid', '--x360-bg-dark'].map(v => [v, cs.getPropertyValue(v)]) };
+    root.dataset.blade = want;
+    if (want !== '4') root.removeAttribute('data-x360-syslist');
+    try { statusMirror(); } catch (err) { anotar('bladeTint', err); }
+    try { runFade(info); } catch (err) { anotar('bladeTint', err); }
+  }
+  // blades.css: data-x360-swap esconde el contenido mientras las blades viajan (FLY_MS); data-x360-swapin lo hace aparecer.
+  // Los botones de la barra de abajo se desvanecen y vuelven junto con la pantalla nueva, como en la 360.
+  let swapTimer = 0;
+  // Animación de carga de la 360 (video: consola parada en el medio, anillo de 16 puntos y un punto blanco con estela que da
+  // la vuelta y después prende el botón de encendido). Se prende cuando una pantalla tarda; blades.css la muestra recién a
+  // los ~0,3s (si carga rápido no llega a verse) con un fundido.
+  const LOADING_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true" style="filter:none">' +
+    Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8; return '<circle class="xl-dot" fill="#00000026" cx="' + (50 + 40 * Math.sin(a)).toFixed(2) + '" cy="' + (50 - 40 * Math.cos(a)).toFixed(2) + '" r="3.6"/>'; }).join('') +
+    '<path class="xl-console" fill="#00000052" d="M38.5,27 Q44.5,50 38.5,73 L61.5,73 Q55.5,50 61.5,27 Z"/><circle class="xl-power" fill="#ffffff33" cx="50" cy="66" r="2.6"/>' +
+    '<g class="xl-run"><circle class="xl-lit" fill="#fff" cx="50" cy="10" r="4.4"/><circle class="xl-lit t1" fill="#fff" cx="' + (50 - 40 * Math.sin(Math.PI / 8)).toFixed(2) + '" cy="' + (50 - 40 * Math.cos(Math.PI / 8)).toFixed(2) + '" r="4"/>' +
+    '<circle class="xl-lit t2" fill="#fff" cx="' + (50 - 40 * Math.sin(Math.PI / 4)).toFixed(2) + '" cy="' + (50 - 40 * Math.cos(Math.PI / 4)).toFixed(2) + '" r="3.8"/></g></svg>';
+  function setLoading(on) {
+    if (!root) return;
+    if (on && !document.getElementById('x360-loading')) {
+      const el = document.createElement('div');
+      el.id = 'x360-loading';
+      el.innerHTML = LOADING_SVG;
+      root.append(el);
+    }
+    if (on !== root.hasAttribute('data-x360-loading')) root.toggleAttribute('data-x360-loading', on);
+    // seguro: nunca queda prendida (si algún camino no la apaga, se apaga sola a los 5s)
+    clearTimeout(loadingTimer);
+    if (on) loadingTimer = setTimeout(() => root?.removeAttribute('data-x360-loading'), 5000);
+  }
