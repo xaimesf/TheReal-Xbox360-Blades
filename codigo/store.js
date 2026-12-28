@@ -7,7 +7,7 @@
   const tick = new Audio();
   tick.preload = 'auto';
   // carpeta del tema (sirve con cualquier nombre de carpeta, como BASE en blades.js)
-  const dir = (() => { const s = document.currentScript?.src || ''; return /\/themes\/[^/]+\//.test(s) ? s.split(/[?#]/)[0].replace(/[^/]*$/, '') : 'https://millennium.host/v1/themes/X360-Blades/'; })();
+  const dir = new URL('../datos/', import.meta.url).href;
   fetch(dir + 'sonido-tienda.json').then(r => r.json())
     .then(j => { tick.src = 'data:audio/wav;base64,' + j['x360_focus.wav']; }).catch(() => {});
   let last = 0, current = null;

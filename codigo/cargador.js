@@ -1,7 +1,7 @@
 (async () => {
   if (window.__x360) return;
   const X = window.__x360 = {};
-  const BASE = X.BASE = new URL('./', import.meta.url).href;
+  const BASE = X.BASE = new URL('../', import.meta.url).href;
   // la ventana principal se llama distinto en cada idioma de Steam: se compara con el nombre que usa Steam ahora mismo
   // (en skin.json están los de todos los idiomas)
   const MAIN = (() => {
@@ -61,9 +61,9 @@
   }
   let raw = null, origen = '';
   try { const d = frontendDir(); if (d) { raw = await get(d + 'theme-class-map.json', 'json'); origen = 'millennium'; } } catch {  }
-  if (!raw) { try { raw = await get(BASE + 'clases-steam.json', 'json'); origen = 'copia'; } catch {  } }
+  if (!raw) { try { raw = await get(BASE + 'datos/clases-steam.json', 'json'); origen = 'copia'; } catch {  } }
   let fix = {};
-  try { fix = await get(BASE + 'clases-correcciones.json', 'json'); } catch {  }
+  try { fix = await get(BASE + 'datos/clases-correcciones.json', 'json'); } catch {  }
   marca('tabla');
   const names = new Map();
   const add =(k, v) => { if (!k) return; const l = names['get'](k) || []; for (const h of [].concat(v || [])) if (h && !l['includes'](h)) l['push'](h); names['set'](k, l); };
@@ -236,7 +236,7 @@
       return res['join'](',');
     })['join'](',');
   }
-  // y las imágenes con dirección relativa (blades-assets/..., imagenes/...) pasan a la dirección completa: el CSS ahora va
+  // y las imágenes con dirección relativa (imagenes/blades/..., imagenes/...) pasan a la dirección completa: el CSS ahora va
   // como texto en la página y no como archivo de la carpeta del tema
   // (2026-12-18) LAG: con un [class*=...] o un [style...] adentro de un :has(), Chrome recalcula la pantalla ENTERA cada vez
   // que cambia una clase o un estilo en cualquier pieza (cada movida del foco, cada cuadro de una animación por código):
@@ -291,7 +291,7 @@
       const key = 'x360-css-' + file;
       try { const c = localStorage['getItem'](key); if (c) style(file, c); } catch {  }
       try {
-        const t = X.css(await get(BASE + file + '.txt'));
+        const t = X.css(await get(BASE + 'estilos/' + file + '.txt'));
         X.cssText[file] = t; style(file, t);
         try { localStorage['setItem'](key, t); } catch {  }
       } catch (e) { console['error']('[x360] css', file, e); }
@@ -308,7 +308,7 @@
   // --- código: cada archivo como script común, en orden ---
   for (const file of TXT['js']) {
     try {
-      const t = file === 'blades.js' ? await juntar() : await get(BASE + file + '.txt');
+      const t = file === 'blades.js' ? await juntar() : await get(BASE + 'codigo/' + file + '.txt');
       X.src[file] = t;
       await new Promise(res => {
         const s = document['createElement']('script');

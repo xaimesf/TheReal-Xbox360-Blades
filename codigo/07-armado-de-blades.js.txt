@@ -67,7 +67,7 @@ const avatar = document.querySelector('#header_profile img')?.src || '';
   function prewarm() {
     // las hojas que arma el cargador (style#x360-css-...) ya traen las direcciones completas; las demás no usan imágenes
     const run = () => {
-      const urls = new Set([BASE + 'blades-assets/blade_top_back.svg']); // (solo la usa animSwitch)
+      const urls = new Set([BASE + 'imagenes/blades/blade_top_back.svg']); // (solo la usa animSwitch)
       for (const st of document.querySelectorAll('style[id^="x360-css-"]')) {
         for (const m of st.textContent.matchAll(/url\(\s*["']?([^"')]+\.(?:png|svg|webp|jpg))["']?\s*\)/g)) {
           try { urls.add(new URL(m[1], BASE).href); } catch (err) { anotar('prewarm', err); }

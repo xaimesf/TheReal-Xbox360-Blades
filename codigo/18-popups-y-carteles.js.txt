@@ -90,7 +90,7 @@
         if (el) continue;
         const link = doc.createElement('link');
         link.rel = 'stylesheet';
-        link.href = BASE + file;
+        link.href = BASE + 'estilos/' + file;
         link.dataset.x360 = file;
         doc.head.append(link);
       }
@@ -109,7 +109,7 @@
         if (doc.querySelector('link[data-x360="' + file + '"]')) continue;
         const link = doc.createElement('link');
         link.rel = 'stylesheet';
-        link.href = BASE + file;
+        link.href = BASE + 'estilos/' + file;
         link.dataset.x360 = file;
         doc.head.append(link);
       }

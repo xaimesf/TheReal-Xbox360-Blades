@@ -5,7 +5,7 @@
 // (huduiskin) y los de las blades (dashmain), todos a -10 dB del original como las blades. x360_launch = arranque.
 (() => {
   // carpeta del tema (sirve con cualquier nombre de carpeta, como BASE en blades.js)
-  const DIR = (() => { const s = document.currentScript?.src || ''; return /\/themes\/[^/]+\//.test(s) ? s.split(/[?#]/)[0].replace(/[^/]*$/, '') : 'https://millennium.host/v1/themes/X360-Blades/'; })();
+  const DIR = new URL('../datos/', import.meta.url).href;
   // sonido que pide Steam (o el tema) -> archivo de sonidos\
   const GROUPS = {
     'x360_focus.wav': ['deck_ui_navigation', 'deck_ui_tile_scroll', 'deck_ui_misc_10', 'deck_ui_slider_up', 'deck_ui_slider_down',

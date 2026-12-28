@@ -143,7 +143,7 @@
   async function startSwirl(bg) {
     let worker = null, cv = null;
     try {
-      const { bg: scenes, color } = await (await fetch(BASE + 'fondos-360.json')).json();
+      const { bg: scenes, color } = await (await fetch(BASE + 'datos/fondos-360.json')).json();
       const rings = { blades: fondoAros(scenes.blades), market: fondoAros(scenes.market) };
       const src = `const FONDO_H=${FONDO_H},FONDO_CY=${FONDO_CY},fondoRGBA=${fondoRGBA};${fondoGrad}\n${fondoProgram}\n${fondoDraw}\n(${fondoHilo})();`;
       const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -241,7 +241,7 @@
     let fondos = null, fondoT = 0, fondoOpen = -1e9, fondoAbierto = false, fondoScl = 1;
     (async () => {
       try {
-        const {bg, color} = await (await fetch(BASE + 'fondos-360.json')).json();
+        const {bg, color} = await (await fetch(BASE + 'datos/fondos-360.json')).json();
         fondos = {color, blades: fondoAros(bg.blades), market: fondoAros(bg.market)};
       } catch (e) { console.warn('X360: fondo de reserva', e); }
     })();

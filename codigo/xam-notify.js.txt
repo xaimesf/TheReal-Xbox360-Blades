@@ -66,7 +66,7 @@ window.__xamNotify = true;
 // tema (solo achievements.css). Desde la ventana principal se busca esa ventana (m_viewWindow, en el componente de Steam
 // que ubica el lugar de la notificación, GamepadToastPlaceholder) y se corre este mismo archivo ahí.
 // el texto de este archivo lo guarda cargador.js (window.__x360.src); si no, se pide el .txt
-const SELF = (window.__x360?.BASE || "https://millennium.host/v1/themes/X360-Blades/") + "xam-notify.js.txt";
+const SELF = (window.__x360?.BASE || "https://millennium.host/v1/themes/X360-Blades/") + "codigo/xam-notify.js.txt";
 let selfText = window.__x360?.src?.["xam-notify.js"] || null;
 const fed = new WeakMap(); // ventana -> su ventanita de avisos ya preparada
 function feedToastWindow(win) {

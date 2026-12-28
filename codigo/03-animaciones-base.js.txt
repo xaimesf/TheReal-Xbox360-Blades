@@ -37,14 +37,14 @@
   }
   const FR = 1000 / 60;
   let ANIM = null;
-  try { fetch(BASE + 'animaciones-360.json').then(r => r.json()).then(j => { ANIM = j; }).catch(err => anotar('03-animaciones-base', err)); } catch (err) { anotar('03-animaciones-base', err); }
+  try { fetch(BASE + 'datos/animaciones-360.json').then(r => r.json()).then(j => { ANIM = j; }).catch(err => anotar('03-animaciones-base', err)); } catch (err) { anotar('03-animaciones-base', err); }
   // x en la escena de la blade gris de cada blade a la derecha (blade_N_grey_rt) y abierta/a la izquierda
   // (blade_N_grey_left)
   const SLOTS = { '1888': { open: { 2: 70.33, 3: 114.143, 4: 160.704 }, right: { 2: 804.585, 3: 855.085, 4: 905.085 } }, '6717': { open: { 1: 65.537 }, right: { 1: 804 } } };
   const SND = { 'dash_BladeSwitch_1.xma': 'x360_blade1.wav', 'dash_BladeSwitch_2.xma': 'x360_blade2.wav', 'dash_BladeSwitch_3.xma': 'x360_blade3.wav',
     'dash_BladeSwitch_4.xma': 'x360_blade4.wav', 'dash_BladeLand.xma': 'x360_bladeland.wav', 'dash_2ndLevelOpen.xma': 'x360_open2.wav',
     'dash_2ndLevelClose.xma': 'x360_close2.wav', 'dash_3rdLevelOpen.xma': 'x360_open3.wav', 'dash_3rdLevelClose.xma': 'x360_close3.wav' };
-  const TOP_FACE = 'url("' + BASE + 'blades-assets/blade_grey_cut.svg")', TOP_BACK = 'url("' + BASE + 'blades-assets/blade_top_back.svg")';
+  const TOP_FACE = 'url("' + BASE + 'imagenes/blades/blade_grey_cut.svg")', TOP_BACK = 'url("' + BASE + 'imagenes/blades/blade_top_back.svg")';
   const TWEENS = [['right_bend_blade_tween', 'rt', 41, 165.5], ['straight_blade_tween', 'straight', 14, 164.5], ['left_bend_blade_tween', 'left', 47, 165]];
   function switchAnim(from, to) {
     if (!ANIM || Math.abs(to - from) !== 1) return null;

@@ -337,8 +337,8 @@
     --x360-bg-light: #ffd36a;
     --x360-bg-mid: #efa631;
     --x360-bg-dark: #a85415;
-    --x360-wing-tint: url("blades-assets/blade_1_bgcolor.svg");
-    --x360-jewel: url("blades-assets/blade_1_jewel.svg");
+    --x360-wing-tint: url("imagenes/blades/blade_1_bgcolor.svg");
+    --x360-jewel: url("imagenes/blades/blade_1_jewel.svg");
     --x360-plate: linear-gradient(#f6f8f6, #b4bfc3);
     background: #20262a !important;
 }
@@ -347,32 +347,32 @@
     --x360-bg-light: #70ff25;
     --x360-bg-mid: #43bc21;
     --x360-bg-dark: #166615;
-    --x360-wing-tint: url("blades-assets/blade_2_bgcolor.svg");
-    --x360-jewel: url("blades-assets/blade_2_jewel.svg");
+    --x360-wing-tint: url("imagenes/blades/blade_2_bgcolor.svg");
+    --x360-jewel: url("imagenes/blades/blade_2_jewel.svg");
 }
 
 .BasicUiRoot:not([data-x360-off])[data-blade="3"] {
     --x360-bg-light: #67b8fa;
     --x360-bg-mid: #347fc3;
     --x360-bg-dark: #214981;
-    --x360-wing-tint: url("blades-assets/blade_3_bgcolor.svg");
-    --x360-jewel: url("blades-assets/blade_3_jewel.svg");
+    --x360-wing-tint: url("imagenes/blades/blade_3_bgcolor.svg");
+    --x360-jewel: url("imagenes/blades/blade_3_jewel.svg");
 }
 
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] {
     --x360-bg-light: #ac67ff;
     --x360-bg-mid: #8750c4;
     --x360-bg-dark: #523675;
-    --x360-wing-tint: url("blades-assets/blade_4_bgcolor.svg");
-    --x360-jewel: url("blades-assets/blade_4_jewel.svg");
+    --x360-wing-tint: url("imagenes/blades/blade_4_bgcolor.svg");
+    --x360-jewel: url("imagenes/blades/blade_4_jewel.svg");
 }
 
 .BasicUiRoot:not([data-x360-off])[data-blade="5"] {
     --x360-bg-light: #ffad59;
     --x360-bg-mid: #dc5339;
     --x360-bg-dark: #9b3033;
-    --x360-wing-tint: url("blades-assets/blade_5_bgcolor.svg");
-    --x360-jewel: url("blades-assets/blade_5_jewel.svg");
+    --x360-wing-tint: url("imagenes/blades/blade_5_bgcolor.svg");
+    --x360-jewel: url("imagenes/blades/blade_5_jewel.svg");
 }
 
 #x360-blades {
@@ -400,7 +400,7 @@
 }
 
 #x360-blades button {
-    --rail: url("blades-assets/blade_grey_left.svg");
+    --rail: url("imagenes/blades/blade_grey_left.svg");
     background-image: var(--rail);
     color: #282624;
     font: 400 calc(26 * var(--u)) / 1 var(--x360-font);
@@ -411,11 +411,11 @@
 #x360-blades button[data-side="right"] {
     width: calc(161 * var(--u));
     left: calc(100% - var(--slot) * var(--step) - 161 * var(--u));
-    --rail: url("blades-assets/blade_grey_rt.svg");
+    --rail: url("imagenes/blades/blade_grey_rt.svg");
 }
 
 #x360-blades button[data-side="open"] {
-    --rail: url("blades-assets/blade_grey_cut.svg");
+    --rail: url("imagenes/blades/blade_grey_cut.svg");
     pointer-events: none;
 }
 
@@ -460,8 +460,8 @@
     inset-block: 0;
     width: calc(var(--wing) + 92 * var(--u));
     z-index: 1;
-    mask: url("blades-assets/wing-mask.svg") center / 100% 100%;
-    background: url("blades-assets/wing-rim.svg") center / 100% 100%, linear-gradient(#d8d8d8f7, #eeeeeef4 46%, #bcbcbce8 77%, #edededef), var(--x360-wing-tint) center / 100% 100%;
+    mask: url("imagenes/blades/wing-mask.svg") center / 100% 100%;
+    background: url("imagenes/blades/wing-rim.svg") center / 100% 100%, linear-gradient(#d8d8d8f7, #eeeeeef4 46%, #bcbcbce8 77%, #edededef), var(--x360-wing-tint) center / 100% 100%;
     pointer-events: none;
 }
 
@@ -2404,7 +2404,7 @@ html[data-x360-swirl] .BasicUiRoot[data-blade="5"] #x360-blades > .x360-blade-ba
 @property --x360-wl-a { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --x360-wr-a { syntax: '<number>'; inherits: true; initial-value: 1; }
 .BasicUiRoot:not([data-x360-off]) #x360-blades::before {
-  background: url("blades-assets/wing-rim.svg") center / 100% 100%, linear-gradient(#d8d8d8f7, #eeeeeef4 46%, #bcbcbce8 77%, #edededef),
+  background: url("imagenes/blades/wing-rim.svg") center / 100% 100%, linear-gradient(#d8d8d8f7, #eeeeeef4 46%, #bcbcbce8 77%, #edededef),
     linear-gradient(rgb(216 216 216 / calc(1 - var(--x360-wl-a))), rgb(216 216 216 / calc(1 - var(--x360-wl-a)))),
     var(--x360-wl-tint, var(--x360-wing-tint)) center / 100% 100%; }
 .BasicUiRoot:not([data-x360-off])[data-x360-in][data-x360-slide]:not([data-x360-slide="out"]) :is(#Main, #x360-gamelist, #x360-gameinfo, #x360-blades .x360-card, #x360-blades .x360-title) {
@@ -2551,8 +2551,8 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
 /* dashmain 1888 y 6717, white_shine_panel. El lateral queda del color
    del fondo. Sólo glass_top y glass_bottom iluminan el interior. */
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades .x360-bands {
-  --glass-top:url("blades-assets/glass-top.svg");
-  --glass-bottom:url("blades-assets/glass-bottom.svg");
+  --glass-top:url("imagenes/blades/glass-top.svg");
+  --glass-bottom:url("imagenes/blades/glass-bottom.svg");
   --glass-inset:calc(26 * var(--u));
 }
 /* glass_top comienza en 39,5 - 5,25. La vista de fondoProgram empieza
@@ -3006,7 +3006,7 @@ html[data-x360-fondo] .BasicUiRoot.BasicUiRoot:not([data-x360-off])[data-blade][
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: url("blades-assets/blade_grey_cut.svg") center / 100% 100% no-repeat,
+  background: url("imagenes/blades/blade_grey_cut.svg") center / 100% 100% no-repeat,
               var(--outgoing-jewel) center / 100% 100% no-repeat;
 }
 
@@ -3050,11 +3050,11 @@ html[data-x360-fondo] .BasicUiRoot.BasicUiRoot:not([data-x360-off])[data-blade][
 .BasicUiRoot:not([data-x360-off])[data-blade="4"] #Main .PagedSettingDialog_ContentColumn .DialogInput_Wrapper { background: none !important; box-shadow: none !important; }
 
 .BasicUiRoot:not([data-x360-off]) #x360-blades::after {
-  background: url("blades-assets/wing-rim-der.svg") center / 100% 100%, linear-gradient(#ecececf4, #ecececf4),
+  background: url("imagenes/blades/wing-rim-der.svg") center / 100% 100%, linear-gradient(#ecececf4, #ecececf4),
     linear-gradient(rgb(216 216 216 / calc(1 - var(--x360-wr-a))), rgb(216 216 216 / calc(1 - var(--x360-wr-a)))),
     var(--x360-wr-tint, var(--x360-wing-tint)) center / 100% 100%; }
 .BasicUiRoot:not([data-x360-off]) #x360-blades > .x360-haze::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; pointer-events: none;
-  width: calc((var(--wing-r, var(--wing)) + 92 * var(--u)) * 177.023 / 117.023); background: url("blades-assets/wing-shade.svg") center / 100% 100% no-repeat;
+  width: calc((var(--wing-r, var(--wing)) + 92 * var(--u)) * 177.023 / 117.023); background: url("imagenes/blades/wing-shade.svg") center / 100% 100% no-repeat;
   opacity: 0; transition: translate .42s cubic-bezier(.45,0,.2,1); }
 .BasicUiRoot:not([data-x360-off])[data-blade="4"]:not([data-x360-l2]) #x360-blades > .x360-haze::after { opacity: .76; }
 /* El ala y su sombra comparten el viaje CSS. En OpenFull/CloseFull
@@ -3720,12 +3720,12 @@ html[data-x360-fondo] .BasicUiRoot.BasicUiRoot:not([data-x360-off])[data-blade][
     transparent 69%,#17142220 73.6%,#17142208 77%,transparent 81%,#17142212 85%,#1714221c 90.2%,#17142208 94%,transparent 97.5%);
 }
 .BasicUiRoot:not([data-x360-off]) #x360-blades::before {
-  background:url("blades-assets/wing-rim.svg") center / 100% 100%,
+  background:url("imagenes/blades/wing-rim.svg") center / 100% 100%,
   linear-gradient(90deg,#100c1820,transparent 55%),linear-gradient(#b2b1b7fa,#c2c1c6f8 47%,#aaa9aff8 76%,#c2c2c4f0),
     linear-gradient(rgb(216 216 216 / calc(1 - var(--x360-wl-a))), rgb(216 216 216 / calc(1 - var(--x360-wl-a)))),var(--x360-wl-tint, var(--x360-wing-tint)) center / 100% 100%;
 }
 .BasicUiRoot:not([data-x360-off]) #x360-blades::after {
-  background:url("blades-assets/wing-rim-der.svg") center / 100% 100%, linear-gradient(#d5d3dcfa,#d3d1d8fa 44%,#c6c2c2f6 74%,#e7e4e6ed),
+  background:url("imagenes/blades/wing-rim-der.svg") center / 100% 100%, linear-gradient(#d5d3dcfa,#d3d1d8fa 44%,#c6c2c2f6 74%,#e7e4e6ed),
     linear-gradient(rgb(216 216 216 / calc(1 - var(--x360-wr-a))), rgb(216 216 216 / calc(1 - var(--x360-wr-a)))),
     var(--x360-wr-tint, var(--x360-wing-tint)) center / 100% 100%;
 }
@@ -3734,7 +3734,7 @@ html[data-x360-fondo] .BasicUiRoot.BasicUiRoot:not([data-x360-off])[data-blade][
   background:linear-gradient(#786d8f,#998aa3 55%,#a2787b 76%,#e48f90 100%); opacity:.15;
 }
 .BasicUiRoot:not([data-x360-off])[data-blade="5"] #x360-blades::after {
-  background:url("blades-assets/wing-rim-der.svg") center / 100% 100%, linear-gradient(#d5d3dc,#d3d1d8 44%,#c6baba 74%,#e7d2d4);
+  background:url("imagenes/blades/wing-rim-der.svg") center / 100% 100%, linear-gradient(#d5d3dc,#d3d1d8 44%,#c6baba 74%,#e7d2d4);
 }
 .BasicUiRoot:not([data-x360-off]) #x360-blades > button[data-side="open"]::after,
 .BasicUiRoot:not([data-x360-off]) #x360-blades > :is(button[data-side="open"] + button[data-side="right"], button[data-x360-borde])::after {
@@ -3799,7 +3799,7 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
 /* En System el lado derecho termina en el ala, sin otro botón.
    Ampliar la penumbra hacia el panel manteniendo su silueta y el desplazamiento del ala. */
 .BasicUiRoot:not([data-x360-off]) #x360-blades > .x360-haze::after {
-  background-image:url("blades-assets/wing-shade.svg"),
+  background-image:url("imagenes/blades/wing-shade.svg"),
     radial-gradient(ellipse 520% 194% at 553.9% 50.7%,#0f0f0f32 99.7%,#0f0f0f00 102.5%);
 }
 
@@ -3809,14 +3809,14 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
    (75 + 84 - 136 = 23) o a 108u del extremo en System (108 - 75 = 33). */
 @media (min-aspect-ratio:3/2) {
  html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades > :is(button[data-side="open"] + button[data-side="right"], button[data-x360-borde]) {
-    --rail:url("blades-assets/blade_grey_rt.svg#panel");
+    --rail:url("imagenes/blades/blade_grey_rt.svg#panel");
   }
   html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades > :is(button[data-side="open"] + button[data-side="right"], button[data-x360-borde])::after,
   html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades > .x360-haze::after {
     width:calc(136 * var(--u));height:calc(1090 * var(--u));bottom:auto;
     transform:scaleX(-1);
     mask:none;
-    background:url("blades-assets/panel-mirror.svg") center / 100% 100% no-repeat;
+    background:url("imagenes/blades/panel-mirror.svg") center / 100% 100% no-repeat;
   }
   html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades > :is(button[data-side="open"] + button[data-side="right"], button[data-x360-borde])::after {
     left:calc(23 * var(--u));top:calc(-57 * var(--u));
@@ -3845,8 +3845,8 @@ html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade] #x360-blades
 /* Marketplace 2007 lleva un reflejo más tenue sobre el naranja. Se conserva la
    silueta del cristal y la misma intensidad en las mitades que viajan. */
 html[data-x360-fondo] .BasicUiRoot:not([data-x360-off])[data-blade="5"] #x360-blades .x360-bands {
-  --glass-top:-webkit-cross-fade(url("blades-assets/glass-top.svg"),linear-gradient(transparent,transparent),90%);
-  --glass-bottom:-webkit-cross-fade(url("blades-assets/glass-bottom.svg"),linear-gradient(transparent,transparent),78%);
+  --glass-top:-webkit-cross-fade(url("imagenes/blades/glass-top.svg"),linear-gradient(transparent,transparent),90%);
+  --glass-bottom:-webkit-cross-fade(url("imagenes/blades/glass-bottom.svg"),linear-gradient(transparent,transparent),78%);
 }
 /* El color del Marketplace sigue el recorte de la transición, incluso al salir.
    Las dos barras comparten la luz y la sombra de white_shine_panel. */
@@ -4595,7 +4595,7 @@ html[data-x360-finish="Bronze"] #x360-blades {--wing-finish:brightness(.5) sepia
    Usar la misma máscara y mezcla que en reposo preserva el reflejo exterior.
    Aislarla evita teñir la joya que se desvanece debajo. */
 #x360-blades > button > .x360-tab-tint + .x360-tab-tint {
-  --rail:url("blades-assets/blade_grey_cut.svg");
+  --rail:url("imagenes/blades/blade_grey_cut.svg");
   isolation:isolate;
 }
 /* En 1888 el color y la cara comparten un elemento,
@@ -4609,7 +4609,7 @@ html[data-x360-finish] #x360-blades > button > .x360-tab-tint:only-of-type {
 }
 html[data-x360-finish] #x360-blades > button > .x360-tab-tint:only-of-type::after {
   content:""; position:absolute; inset:0;
-  background-image:url("blades-assets/blade_grey_cut.svg");
+  background-image:url("imagenes/blades/blade_grey_cut.svg");
   background-size:inherit; background-position:inherit; background-repeat:no-repeat;
 }
 html[data-x360-finish]:not([data-x360-finish="Pearl"]) .BasicUiRoot #x360-blades > button[data-side]:not([data-side="open"]) > span {
